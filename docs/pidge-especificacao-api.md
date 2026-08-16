@@ -1,0 +1,703 @@
+# Pidge — Especificação de Domínio e API
+
+> Documento de referência para agentes de IA (Claude Code / Codex) implementarem o backend e integrarem o frontend.
+> **Stack:** NestJS + Prisma + PostgreSQL (API) · Next.js App Router + TypeScript (web).
+
+---
+
+## 1. Contexto
+
+Pidge (Plataforma Integrada de Divulgação e Gestão Escolar) é um sistema de comunicados para uma escola de ensino médio com técnico integrado. Comunicados são publicados por gestores e direcionados a segmentos da escola; alunos os visualizam e os registram em uma agenda pessoal.
+
+**Não existe cadastro público.** Todas as contas — inclusive as de aluno — são criadas pelo Super Admin. O aluno apenas recebe credenciais e faz login.
+
+### 1.1 Papéis
+
+| Papel | Descrição |
+|---|---|
+| `SUPER_ADMIN` | Gestão de contas (criar, editar login, desativar, excluir), gestão de cursos, autorização de publicações do grêmio, auditoria. |
+| `ADMIN` | Cria e publica comunicados diretamente, sem autorização prévia. Vê todos os comunicados e as confirmações dos seus. |
+| `GREMIO` | Cria comunicados, mas precisa de autorização do Super Admin para publicar. Mesmos poderes de leitura do Admin. |
+| `ALUNO` | Lê comunicados direcionados ao seu segmento, marca/desmarca itens na agenda, justifica dispensas de comunicados obrigatórios. |
+
+---
+
+## 2. Decisões de modelagem
+
+Estas decisões são premissas do projeto. O agente deve segui-las e **não** improvisar alternativas.
+
+### 2.1 Duas janelas de tempo distintas
+
+Um comunicado tem **duas** faixas temporais que não devem ser confundidas:
+
+- **Janela de exibição** (`inicioExibicao`, `fimExibicao`) — período em que o comunicado aparece no mural do aluno. Ex.: publicado dia 01, some do mural dia 20.
+- **Janela do evento** (`inicioEvento`, `fimEvento`) — o que efetivamente ocupa a agenda do aluno. Ex.: "Simulado ENEM, 14/09 das 13h às 17h".
+
+**A detecção de conflito usa exclusivamente a janela do evento.** Dois comunicados podem ficar visíveis ao mesmo tempo sem conflito nenhum; conflito é quando duas coisas acontecem ao mesmo tempo para o mesmo público.
+
+Comunicados puramente informativos (sem evento) têm `inicioEvento = null` e **nunca** entram em detecção de conflito nem na agenda.
+
+### 2.2 Segmentação por interseção de filtros nulos
+
+Um comunicado tem 1..N `SegmentoAlvo`. Cada segmento é uma tripla `(cursoId?, serie?, turno?)` onde **`null` significa "todos"**.
+
+- Escola inteira → um segmento `(null, null, null)`
+- Todo o 3º ano da tarde → `(null, TERCEIRO, TARDE)`
+- Só DS 2º ano manhã → `(dsId, SEGUNDO, MANHA)`
+- DS e ADM do 1º ano → dois segmentos: `(dsId, PRIMEIRO, null)` e `(admId, PRIMEIRO, null)`
+
+Um aluno recebe o comunicado se casar com **pelo menos um** segmento. Dois segmentos se intersectam se, para cada uma das três dimensões, um dos lados é `null` **ou** os valores são iguais.
+
+### 2.3 Níveis de obrigatoriedade
+
+| Nível | Vai pra agenda? | Aluno pode remover? |
+|---|---|---|
+| `INFORMATIVO` | Não | — (só marca leitura) |
+| `OPCIONAL` | Só se o aluno marcar | Sim, livremente |
+| `OBRIGATORIO` | **Sim, automaticamente na publicação** | Só via dispensa com justificativa (texto obrigatório, mín. 10 caracteres) |
+
+A dispensa **não remove** o item da agenda: muda seu status para `DISPENSADO`, mantém o registro visível ao aluno em estado neutro e o expõe ao autor no relatório. Dispensa é reversível pelo aluno (`DELETE /comunicados/:id/dispensa`).
+
+### 2.4 Fan-out de agenda
+
+Na publicação de um comunicado `OBRIGATORIO`, o job de fan-out cria um `ItemAgenda` com status `CONFIRMADO` para cada aluno do público-alvo, dentro de uma transação. Para alunos criados **depois** da publicação, um hook no cadastro replica os obrigatórios ainda vigentes.
+
+> Escala esperada (centenas a poucos milhares de alunos) torna fan-out em escrita aceitável e simplifica muito as consultas de agenda. Não implementar fan-out on-read.
+
+---
+
+## 3. Schema Prisma
+
+```prisma
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+enum Papel            { SUPER_ADMIN ADMIN GREMIO ALUNO }
+enum Turno            { MANHA TARDE NOITE INTEGRAL }
+enum Serie            { PRIMEIRO SEGUNDO TERCEIRO }
+enum NivelObrig       { INFORMATIVO OPCIONAL OBRIGATORIO }
+enum StatusComunicado { RASCUNHO AGUARDANDO_AUTORIZACAO AUTORIZADO REJEITADO PUBLICADO ARQUIVADO }
+enum StatusItemAgenda { CONFIRMADO DISPENSADO }
+enum StatusConflito   { PENDENTE RESOLVIDO CONVIVENCIA_AUTORIZADA }
+enum StatusSolicitacao{ PENDENTE APROVADA RECUSADA CANCELADA }
+
+model Usuario {
+  id            String   @id @default(uuid())
+  nome          String
+  email         String   @unique
+  senhaHash     String
+  papel         Papel
+  ativo         Boolean  @default(true)
+  precisaTrocarSenha Boolean @default(true)
+  ultimoLoginEm DateTime?
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+  deletadoEm    DateTime?          // soft delete
+
+  perfilAluno   PerfilAluno?
+  comunicados   Comunicado[]       @relation("autor")
+  itensAgenda   ItemAgenda[]
+  notificacoes  Notificacao[]
+  logs          LogAuditoria[]     @relation("ator")
+
+  @@index([papel, ativo])
+}
+
+model PerfilAluno {
+  id        String @id @default(uuid())
+  usuarioId String @unique
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  matricula String  @unique
+  cursoId   String
+  curso     Curso   @relation(fields: [cursoId], references: [id])
+  serie     Serie
+  turno     Turno
+
+  @@index([cursoId, serie, turno])
+}
+
+model Curso {
+  id      String @id @default(uuid())
+  nome    String @unique
+  sigla   String @unique
+  ativo   Boolean @default(true)
+  alunos  PerfilAluno[]
+  segmentos SegmentoAlvo[]
+}
+
+model Comunicado {
+  id             String   @id @default(uuid())
+  titulo         String
+  corpo          String            // markdown / rich text serializado
+  autorId        String
+  autor          Usuario  @relation("autor", fields: [autorId], references: [id])
+  nivel          NivelObrig
+  status         StatusComunicado  @default(RASCUNHO)
+
+  inicioExibicao DateTime
+  fimExibicao    DateTime
+  inicioEvento   DateTime?         // null = comunicado sem evento
+  fimEvento      DateTime?
+  local          String?
+
+  publicadoEm    DateTime?
+  criadoEm       DateTime @default(now())
+  atualizadoEm   DateTime @updatedAt
+  deletadoEm     DateTime?
+
+  segmentos      SegmentoAlvo[]
+  anexos         Anexo[]
+  itensAgenda    ItemAgenda[]
+  solicitacao    SolicitacaoAutorizacao?
+  conflitosA     Conflito[] @relation("comunicadoA")
+  conflitosB     Conflito[] @relation("comunicadoB")
+
+  @@index([status, inicioExibicao, fimExibicao])
+  @@index([inicioEvento, fimEvento])
+}
+
+model SegmentoAlvo {
+  id           String  @id @default(uuid())
+  comunicadoId String
+  comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  cursoId      String?    // null = todos os cursos
+  curso        Curso?     @relation(fields: [cursoId], references: [id])
+  serie        Serie?     // null = todas as séries
+  turno        Turno?     // null = todos os turnos
+
+  @@index([cursoId, serie, turno])
+}
+
+model Anexo {
+  id           String @id @default(uuid())
+  comunicadoId String
+  comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  url          String
+  nomeArquivo  String
+  mimeType     String
+  tamanhoBytes Int
+  ordem        Int    @default(0)
+}
+
+model ItemAgenda {
+  id            String @id @default(uuid())
+  alunoId       String
+  aluno         Usuario @relation(fields: [alunoId], references: [id], onDelete: Cascade)
+  comunicadoId  String
+  comunicado    Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  status        StatusItemAgenda @default(CONFIRMADO)
+  automatico    Boolean @default(false)   // true = veio de comunicado OBRIGATORIO
+  justificativa String?                   // obrigatório quando status = DISPENSADO
+  dispensadoEm  DateTime?
+  lidoEm        DateTime?
+  criadoEm      DateTime @default(now())
+
+  @@unique([alunoId, comunicadoId])
+  @@index([alunoId, status])
+}
+
+model SolicitacaoAutorizacao {
+  id            String @id @default(uuid())
+  comunicadoId  String @unique
+  comunicado    Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  solicitanteId String
+  status        StatusSolicitacao @default(PENDENTE)
+  revisorId     String?
+  parecer       String?          // obrigatório quando RECUSADA
+  solicitadoEm  DateTime @default(now())
+  revisadoEm    DateTime?
+
+  @@index([status, solicitadoEm])
+}
+
+model Conflito {
+  id            String @id @default(uuid())
+  comunicadoAId String   // o mais antigo (publicado primeiro)
+  comunicadoA   Comunicado @relation("comunicadoA", fields: [comunicadoAId], references: [id], onDelete: Cascade)
+  comunicadoBId String   // o que foi publicado por cima
+  comunicadoB   Comunicado @relation("comunicadoB", fields: [comunicadoBId], references: [id], onDelete: Cascade)
+  status        StatusConflito @default(PENDENTE)
+  alunosAfetados Int
+  detectadoEm   DateTime @default(now())
+  resolvidoEm   DateTime?
+  resolvidoPor  String?
+  observacao    String?
+
+  @@unique([comunicadoAId, comunicadoBId])
+  @@index([status])
+}
+
+model Notificacao {
+  id           String @id @default(uuid())
+  usuarioId    String
+  usuario      Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo         String   // CONFLITO_DETECTADO | AUTORIZACAO_SOLICITADA | ...
+  titulo       String
+  mensagem     String
+  linkRelativo String?
+  lidaEm       DateTime?
+  criadoEm     DateTime @default(now())
+
+  @@index([usuarioId, lidaEm])
+}
+
+model LogAuditoria {
+  id           String @id @default(uuid())
+  atorId       String?
+  ator         Usuario? @relation("ator", fields: [atorId], references: [id])
+  acao         String   // USUARIO_EXCLUIDO | COMUNICADO_PUBLICADO | ...
+  entidade     String
+  entidadeId   String
+  payloadAntes Json?
+  payloadDepois Json?
+  ip           String?
+  criadoEm     DateTime @default(now())
+
+  @@index([entidade, entidadeId])
+  @@index([criadoEm])
+}
+```
+
+---
+
+## 4. Convenções da API
+
+- **Prefixo global:** `/api/v1`
+- **Autenticação:** JWT access token (15 min) no header `Authorization: Bearer <token>` + refresh token (7 dias) em cookie `httpOnly`, `sameSite=lax`, `secure`.
+- **Guards em cascata:** `JwtAuthGuard` → `RolesGuard` (decorator `@Papeis(...)`) → `PolicyGuard` (checagem de posse/escopo por recurso).
+- **Paginação:** `?page=1&limite=20` → resposta `{ dados: [], meta: { page, limite, total, totalPaginas } }`. Limite máximo: 100.
+- **Ordenação:** `?ordenarPor=criadoEm&ordem=desc`
+- **Datas:** ISO 8601 com timezone (`2026-09-14T13:00:00-03:00`). Persistir em UTC, converter para `America/Sao_Paulo` na borda.
+- **Validação:** `class-validator` + `ValidationPipe` global com `whitelist: true, forbidNonWhitelisted: true, transform: true`.
+- **Erros:** filtro de exceção global no formato abaixo.
+
+```json
+{
+  "statusCode": 409,
+  "codigo": "CONFLITO_DE_AGENDA",
+  "mensagem": "Existem 2 comunicados conflitantes para o mesmo público.",
+  "detalhes": { "conflitos": ["uuid-a", "uuid-b"] },
+  "timestamp": "2026-08-16T10:00:00-03:00",
+  "caminho": "/api/v1/comunicados/uuid/publicar"
+}
+```
+
+### 4.1 Códigos de erro de domínio
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `CREDENCIAIS_INVALIDAS` | 401 | Login incorreto |
+| `CONTA_DESATIVADA` | 403 | `ativo = false` |
+| `TROCA_DE_SENHA_OBRIGATORIA` | 403 | `precisaTrocarSenha = true` em rota que não seja a de troca |
+| `SEM_PERMISSAO` | 403 | Papel insuficiente |
+| `NAO_E_AUTOR` | 403 | Grêmio/Admin tentando editar comunicado de terceiro |
+| `AGUARDANDO_AUTORIZACAO` | 403 | Grêmio tentando publicar sem aprovação |
+| `TRANSICAO_INVALIDA` | 409 | Transição de status não permitida |
+| `CONFLITO_DE_AGENDA` | 409 | Conflito detectado e não confirmado |
+| `JUSTIFICATIVA_OBRIGATORIA` | 422 | Dispensa sem texto ou com menos de 10 caracteres |
+| `DISPENSA_NAO_PERMITIDA` | 422 | Tentativa de desmarcar obrigatório via `DELETE /agenda` |
+| `SEGMENTO_VAZIO` | 422 | Segmentação não atinge nenhum aluno |
+| `JANELA_INVALIDA` | 422 | `fim <= inicio` ou evento fora da janela de exibição |
+
+---
+
+## 5. Rotas da API
+
+Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio · **AL** = Aluno
+
+### 5.1 Autenticação — `/auth`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/auth/login` | público | `{ email, senha }` → `{ accessToken, usuario }` + cookie de refresh. Se `precisaTrocarSenha`, retorna `{ ..., trocaSenhaObrigatoria: true }`. |
+| POST | `/auth/refresh` | cookie | Rotaciona o refresh token e devolve novo access token. |
+| POST | `/auth/logout` | autenticado | Revoga o refresh token atual. |
+| GET | `/auth/eu` | autenticado | Perfil do usuário logado + permissões efetivas. Usar no layout do Next. |
+| POST | `/auth/trocar-senha` | autenticado | `{ senhaAtual, novaSenha }`. Zera `precisaTrocarSenha`. |
+| POST | `/auth/senha/esqueci` | público | `{ email }`. Sempre responde 202 (não vaza existência de conta). |
+| POST | `/auth/senha/redefinir` | público | `{ token, novaSenha }` |
+
+### 5.2 Usuários — `/usuarios` (SA)
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/usuarios` | SA | Filtros: `papel`, `cursoId`, `serie`, `turno`, `ativo`, `busca`, paginação. |
+| GET | `/usuarios/:id` | SA | Detalhe + perfil de aluno quando houver. |
+| POST | `/usuarios` | SA | Cria conta. Para `ALUNO`, exige `matricula, cursoId, serie, turno`. Gera senha provisória. |
+| POST | `/usuarios/importar` | SA | Upload CSV/XLSX em lote. Retorna `{ criados, ignorados, erros: [{ linha, motivo }] }`. **Rota crítica** — é como a escola inteira entra no sistema. |
+| GET | `/usuarios/importar/modelo` | SA | Baixa o CSV modelo. |
+| PATCH | `/usuarios/:id` | SA | Atualiza nome, curso, série, turno. |
+| PATCH | `/usuarios/:id/credenciais` | SA | Altera e-mail/login. Invalida sessões ativas. |
+| POST | `/usuarios/:id/resetar-senha` | SA | Gera senha provisória e marca `precisaTrocarSenha`. |
+| PATCH | `/usuarios/:id/status` | SA | `{ ativo: boolean }` |
+| DELETE | `/usuarios/:id` | SA | Soft delete. Anonimiza e-mail, mantém histórico de agenda para auditoria. |
+| GET | `/usuarios/:id/agenda` | SA | Agenda de um aluno específico (auditoria). |
+
+### 5.3 Cursos e segmentação — `/cursos`, `/segmentos`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/cursos` | autenticado | Lista de cursos ativos. |
+| POST | `/cursos` | SA | `{ nome, sigla }` |
+| PATCH | `/cursos/:id` | SA | |
+| DELETE | `/cursos/:id` | SA | Bloqueia se houver alunos vinculados → `409`. |
+| POST | `/segmentos/previa` | SA/AD/GR | `{ segmentos: [...] }` → `{ totalAlunos, quebraPorCurso: [...] }`. Chamar no formulário de comunicado para mostrar o alcance antes de publicar. |
+
+### 5.4 Comunicados — `/comunicados`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/comunicados` | todos | **Escopo por papel.** Aluno vê só `PUBLICADO` dentro da janela de exibição e do seu segmento. SA/AD/GR veem tudo. Filtros: `status`, `nivel`, `autorId`, `cursoId`, `serie`, `turno`, `de`, `ate`, `busca`. |
+| GET | `/comunicados/meus` | AD/GR | Atalho para `autorId = usuário logado`. |
+| GET | `/comunicados/:id` | todos | Aluno só acessa se estiver no público-alvo e publicado. |
+| POST | `/comunicados` | AD/GR | Cria em `RASCUNHO`. Corpo na seção 5.4.1. |
+| PATCH | `/comunicados/:id` | autor / SA | Editável em `RASCUNHO`, `REJEITADO` e `PUBLICADO`. Editar publicado re-executa detecção de conflito e re-sincroniza a agenda. |
+| DELETE | `/comunicados/:id` | autor / SA | Soft delete. Se publicado, remove itens de agenda e resolve conflitos abertos. |
+| POST | `/comunicados/:id/publicar` | AD (ou GR com `AUTORIZADO`) | Ver seção 6.2. Aceita `{ confirmarConflitos?: string[] }`. |
+| POST | `/comunicados/:id/despublicar` | autor / SA | Volta a `RASCUNHO`, limpa agendas. |
+| POST | `/comunicados/:id/arquivar` | autor / SA | Encerra antecipadamente; mantém histórico da agenda. |
+| POST | `/comunicados/:id/duplicar` | AD/GR | Cria rascunho a partir de um existente. |
+| POST | `/comunicados/verificar-conflitos` | AD/GR | **Dry-run.** Body igual ao de criação (+ `comunicadoId?` ao editar). Retorna conflitos potenciais sem persistir nada. Chamar em `onBlur` dos campos de data/segmento. |
+| GET | `/comunicados/:id/conflitos` | AD/GR/SA | Conflitos abertos e resolvidos daquele comunicado. |
+
+#### 5.4.1 Corpo de `POST /comunicados`
+
+```jsonc
+{
+  "titulo": "Simulado ENEM",
+  "corpo": "<markdown>",
+  "nivel": "OBRIGATORIO",              // INFORMATIVO | OPCIONAL | OBRIGATORIO
+  "inicioExibicao": "2026-09-01T08:00:00-03:00",
+  "fimExibicao":    "2026-09-14T23:59:00-03:00",
+  "inicioEvento":   "2026-09-14T13:00:00-03:00",  // null se não houver evento
+  "fimEvento":      "2026-09-14T17:00:00-03:00",
+  "local": "Bloco C — salas 12 a 18",
+  "segmentos": [
+    { "cursoId": null, "serie": "TERCEIRO", "turno": "TARDE" }
+  ],
+  "anexosIds": ["uuid-do-upload"]
+}
+```
+
+**Validações obrigatórias:**
+1. `fimExibicao > inicioExibicao`
+2. Se `inicioEvento` presente → `fimEvento > inicioEvento`
+3. Evento deve estar contido na janela de exibição (senão o aluno tem algo na agenda que não consegue abrir)
+4. `nivel = OBRIGATORIO` exige `inicioEvento` preenchido
+5. `segmentos` com pelo menos 1 item e alcance > 0 alunos
+
+### 5.5 Anexos — `/uploads`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/uploads` | AD/GR/SA | `multipart/form-data`. Aceita `image/png`, `image/jpeg`, `image/webp`, `application/pdf`. Máx. 5 MB. Retorna `{ id, url, mimeType }`. Vincular ao comunicado depois via `anexosIds`. |
+| DELETE | `/uploads/:id` | autor / SA | Remove upload órfão. |
+
+### 5.6 Autorizações do grêmio — `/autorizacoes`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/comunicados/:id/autorizacao` | GR | Solicita autorização. `RASCUNHO` → `AGUARDANDO_AUTORIZACAO`. Notifica todos os SA. |
+| DELETE | `/comunicados/:id/autorizacao` | GR (autor) | Cancela a própria solicitação. Volta a `RASCUNHO`. |
+| GET | `/autorizacoes` | SA | Fila de revisão. Filtros: `status`, `solicitanteId`, `de`, `ate`. Ordenar por `solicitadoEm asc`. |
+| GET | `/autorizacoes/:id` | SA/GR (autor) | Detalhe da solicitação + preview completo do comunicado + conflitos já detectados. |
+| POST | `/autorizacoes/:id/aprovar` | SA | `{ observacao? }`. → `AUTORIZADO`. Notifica o grêmio. **Não publica automaticamente** — o grêmio ainda precisa chamar `/publicar`. |
+| POST | `/autorizacoes/:id/recusar` | SA | `{ parecer }` (obrigatório). → `REJEITADO`. Grêmio pode editar e reenviar. |
+| GET | `/autorizacoes/contagem` | SA | `{ pendentes: n }` para o badge do menu. |
+
+> **Regra:** após aprovação, qualquer `PATCH` no comunicado o devolve para `RASCUNHO` e invalida a autorização. Impede que o grêmio aprove um texto e publique outro.
+
+### 5.7 Conflitos — `/conflitos`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/conflitos` | AD/GR/SA | AD/GR veem conflitos que envolvem comunicados seus; SA vê todos. Filtro `status`. |
+| GET | `/conflitos/:id` | envolvidos / SA | Os dois comunicados lado a lado + `alunosAfetados` + sobreposição de horário em minutos. |
+| POST | `/conflitos/:id/ciente` | envolvidos | Marca a notificação como vista; o conflito segue `PENDENTE`. |
+| POST | `/conflitos/:id/autorizar-convivencia` | SA | `{ observacao }`. → `CONVIVENCIA_AUTORIZADA`. Válvula de escape quando os dois eventos realmente podem coexistir. |
+| GET | `/conflitos/contagem` | AD/GR/SA | Badge de pendências. |
+
+> Não existe rota "resolver conflito". A resolução é **consequência**: editar horário/segmento ou excluir um dos comunicados dispara a reavaliação, e o conflito vira `RESOLVIDO` sozinho.
+
+### 5.8 Agenda do aluno — `/agenda`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/agenda` | AL | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=true`. Retorna itens com comunicado embutido. |
+| GET | `/agenda/proximos` | AL | Próximos 5 itens confirmados. Para o dashboard. |
+| GET | `/agenda/exportar.ics` | AL | Feed iCalendar dos itens `CONFIRMADO`. |
+| POST | `/comunicados/:id/agenda` | AL | Marca na agenda. Só para `OPCIONAL`. Idempotente. |
+| DELETE | `/comunicados/:id/agenda` | AL | Desmarca. **Retorna `422 DISPENSA_NAO_PERMITIDA` se o nível for `OBRIGATORIO`** — o cliente deve redirecionar para o fluxo de dispensa. |
+| POST | `/comunicados/:id/dispensa` | AL | `{ justificativa }` (mín. 10 caracteres). Status vira `DISPENSADO`. Notifica o autor. |
+| DELETE | `/comunicados/:id/dispensa` | AL | Cancela a dispensa; volta a `CONFIRMADO` e limpa a justificativa. |
+| POST | `/comunicados/:id/leitura` | AL | Marca `lidoEm`. Para o contador de "não lidos". |
+
+### 5.9 Relatórios de engajamento — `/comunicados/:id/...`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/comunicados/:id/participantes` | autor / SA | Lista paginada de alunos com `status`, `justificativa`, `lidoEm`. Filtros: `status`, `cursoId`, `serie`, `turno`, `busca`. |
+| GET | `/comunicados/:id/participantes/exportar` | autor / SA | CSV/XLSX da mesma lista. |
+| GET | `/comunicados/:id/metricas` | AD/GR/SA | `{ alcance, confirmados, dispensados, lidos, taxaLeitura, quebraPorTurma: [...] }` |
+
+> **Decisão de escopo:** o enunciado diz que autores veem a lista dos seus comunicados. Recomendo permitir a **leitura de qualquer comunicado** para AD/GR (já previsto), mas manter `participantes` restrito ao autor + SA — a lista nominal de quem dispensou algo, com justificativa, é o dado mais sensível do sistema.
+
+### 5.10 Notificações — `/notificacoes`
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/notificacoes` | autenticado | `?apenasNaoLidas=true`, paginado. |
+| GET | `/notificacoes/contagem` | autenticado | `{ naoLidas: n }` |
+| PATCH | `/notificacoes/:id/lida` | dono | |
+| POST | `/notificacoes/marcar-todas-lidas` | dono | |
+
+**Tipos de notificação:**
+
+| Tipo | Destinatário | Gatilho |
+|---|---|---|
+| `AUTORIZACAO_SOLICITADA` | todos os SA | Grêmio solicita autorização |
+| `AUTORIZACAO_APROVADA` / `AUTORIZACAO_RECUSADA` | autor (GR) | Decisão do SA |
+| `CONFLITO_DETECTADO` | autor do comunicado **anterior** | Publicação forçada por cima |
+| `CONFLITO_RESOLVIDO` | ambos os autores | Sobreposição deixou de existir |
+| `DISPENSA_REGISTRADA` | autor | Aluno dispensou obrigatório |
+| `COMUNICADO_OBRIGATORIO` | alunos do segmento | Publicação de obrigatório |
+
+### 5.11 Dashboard e auditoria
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/dashboard` | autenticado | Payload varia por papel (contadores + listas curtas). Uma rota, resposta polimórfica. |
+| GET | `/auditoria` | SA | Filtros: `acao`, `entidade`, `atorId`, `de`, `ate`. |
+
+---
+
+## 6. Fluxos críticos
+
+### 6.1 Máquina de estados do comunicado
+
+```
+                    ┌──────────────────────────────┐
+                    ▼                              │
+  [novo] ──> RASCUNHO ──(GR: solicitar)──> AGUARDANDO_AUTORIZACAO
+                 │  ▲                              │
+                 │  │                    ┌─────────┴─────────┐
+                 │  │              (SA: aprovar)      (SA: recusar)
+                 │  │                    │                   │
+                 │  │                    ▼                   ▼
+                 │  └──(qualquer PATCH)── AUTORIZADO      REJEITADO
+                 │                        │                   │
+        (AD: publicar)             (GR: publicar)      (GR: editar) ──> RASCUNHO
+                 │                        │
+                 └────────┬───────────────┘
+                          ▼
+                     PUBLICADO ──(despublicar)──> RASCUNHO
+                          │
+                    (arquivar / fim da exibição)
+                          ▼
+                     ARQUIVADO
+```
+
+Implementar como tabela de transições permitidas em um `ComunicadoStateService`. Qualquer transição fora do mapa → `409 TRANSICAO_INVALIDA`.
+
+### 6.2 Publicação com detecção de conflito
+
+```
+POST /comunicados/:id/publicar
+  │
+  ├─ 1. valida transição de status e permissão do papel
+  ├─ 2. resolve público-alvo (query de alunos pelos segmentos)
+  ├─ 3. se inicioEvento != null → busca conflitos:
+  │      comunicados PUBLICADO, deletadoEm IS NULL, id != :id,
+  │      sobreposição de horário  AND  interseção de segmentos
+  │
+  ├─ 4a. nenhum conflito  → publica
+  ├─ 4b. conflitos E confirmarConflitos não cobre todos
+  │        → 409 CONFLITO_DE_AGENDA + detalhes de cada choque
+  │           (o front mostra o modal de aviso)
+  └─ 4c. conflitos E confirmarConflitos cobre todos os ids
+           → TRANSAÇÃO:
+               - status = PUBLICADO, publicadoEm = now()
+               - se OBRIGATORIO: cria ItemAgenda para cada aluno do alcance
+               - cria registro Conflito (A = mais antigo, B = este)
+               - notifica CONFLITO_DETECTADO o autor de A
+               - grava LogAuditoria
+```
+
+**Query de sobreposição (a regra em SQL):**
+
+```sql
+-- sobreposição de horário
+a.inicio_evento < b.fim_evento AND b.inicio_evento < a.fim_evento
+
+-- interseção de segmentos (existe par de segmentos compatível)
+EXISTS (
+  SELECT 1 FROM segmento_alvo sa
+  JOIN segmento_alvo sb ON TRUE
+  WHERE sa.comunicado_id = a.id AND sb.comunicado_id = b.id
+    AND (sa.curso_id IS NULL OR sb.curso_id IS NULL OR sa.curso_id = sb.curso_id)
+    AND (sa.serie    IS NULL OR sb.serie    IS NULL OR sa.serie    = sb.serie)
+    AND (sa.turno    IS NULL OR sb.turno    IS NULL OR sa.turno    = sb.turno)
+)
+```
+
+Resposta do `409`:
+
+```jsonc
+{
+  "statusCode": 409,
+  "codigo": "CONFLITO_DE_AGENDA",
+  "mensagem": "1 comunicado já ocupa esse horário para parte do público.",
+  "detalhes": {
+    "conflitos": [{
+      "comunicadoId": "uuid-a",
+      "titulo": "Reunião de pais",
+      "autor": { "id": "uuid", "nome": "Coordenação" },
+      "inicioEvento": "2026-09-14T14:00:00-03:00",
+      "fimEvento":    "2026-09-14T16:00:00-03:00",
+      "minutosSobrepostos": 120,
+      "alunosAfetados": 87,
+      "segmentosEmComum": [{ "curso": "Todos", "serie": "TERCEIRO", "turno": "TARDE" }]
+    }]
+  }
+}
+```
+
+Para publicar mesmo assim, o cliente repete a chamada com `{ "confirmarConflitos": ["uuid-a"] }`. Se surgir um conflito novo entre as duas chamadas, o `409` volta com os ids não cobertos — evita corrida.
+
+### 6.3 Reavaliação de conflitos
+
+Disparar `ConflitoService.reavaliar(comunicadoId)` após: `PATCH` de comunicado publicado, `DELETE`, `despublicar` e `arquivar`.
+
+- Conflitos `PENDENTE` cujo par não se sobrepõe mais → `RESOLVIDO` + notificação `CONFLITO_RESOLVIDO` aos dois autores.
+- Novas sobreposições criadas por uma edição → mesmo tratamento do 6.2 (o `PATCH` também pode retornar `409` e exigir `confirmarConflitos`).
+
+### 6.4 Dispensa de comunicado obrigatório
+
+```
+Aluno em /comunicados/:id  →  clica "não vou participar"
+  │
+  ├─ front chama DELETE /comunicados/:id/agenda
+  ├─ API responde 422 DISPENSA_NAO_PERMITIDA
+  ├─ front abre modal de justificativa (textarea, mín. 10 caracteres)
+  └─ POST /comunicados/:id/dispensa { justificativa }
+        → ItemAgenda.status = DISPENSADO
+        → notifica o autor (DISPENSA_REGISTRADA)
+        → LogAuditoria
+```
+
+O front pode pular direto para o modal quando já souber que `nivel === 'OBRIGATORIO'`; o `422` existe como rede de segurança do servidor.
+
+---
+
+## 7. Matriz de permissões
+
+| Ação | SA | AD | GR | AL |
+|---|:--:|:--:|:--:|:--:|
+| Criar/editar/excluir contas | ✅ | ❌ | ❌ | ❌ |
+| Importar alunos em lote | ✅ | ❌ | ❌ | ❌ |
+| Gerenciar cursos | ✅ | ❌ | ❌ | ❌ |
+| Criar comunicado | ✅ | ✅ | ✅ | ❌ |
+| Publicar direto | ✅ | ✅ | ❌ | ❌ |
+| Solicitar autorização | — | — | ✅ | ❌ |
+| Aprovar/recusar autorização | ✅ | ❌ | ❌ | ❌ |
+| Ver todos os comunicados | ✅ | ✅ | ✅ | só os seus |
+| Editar comunicado de terceiro | ✅ | ❌ | ❌ | ❌ |
+| Ver participantes de um comunicado | ✅ | só os seus | só os seus | ❌ |
+| Autorizar convivência de conflito | ✅ | ❌ | ❌ | ❌ |
+| Marcar/desmarcar agenda | ❌ | ❌ | ❌ | ✅ |
+| Dispensar obrigatório | ❌ | ❌ | ❌ | ✅ |
+| Ver auditoria | ✅ | ❌ | ❌ | ❌ |
+
+---
+
+## 8. Rotas do Next.js (App Router)
+
+Manter a convenção já usada no projeto: route groups entre parênteses, CSS sempre em `.module.css`.
+
+```
+app/
+├─ (auth)/
+│  ├─ login/page.tsx
+│  ├─ primeiro-acesso/page.tsx
+│  └─ redefinir-senha/[token]/page.tsx
+│
+├─ (aluno)/
+│  ├─ inicio/page.tsx                      # próximos itens + não lidos
+│  ├─ comunicados/page.tsx                 # mural filtrado pelo segmento
+│  ├─ comunicados/[id]/page.tsx            # detalhe + marcar/dispensar
+│  └─ agenda/page.tsx                      # calendário mês/semana/lista
+│
+├─ (gestao)/                               # ADMIN + GREMIO
+│  ├─ painel/page.tsx
+│  ├─ comunicados/page.tsx
+│  ├─ comunicados/novo/page.tsx
+│  ├─ comunicados/[id]/page.tsx
+│  ├─ comunicados/[id]/editar/page.tsx
+│  ├─ comunicados/[id]/participantes/page.tsx
+│  └─ conflitos/page.tsx                   # ← já em andamento
+│
+└─ (admin)/                                # SUPER_ADMIN
+   ├─ painel/page.tsx
+   ├─ usuarios/page.tsx
+   ├─ usuarios/novo/page.tsx
+   ├─ usuarios/importar/page.tsx
+   ├─ usuarios/[id]/page.tsx
+   ├─ cursos/page.tsx
+   ├─ autorizacoes/page.tsx
+   ├─ autorizacoes/[id]/page.tsx
+   └─ auditoria/page.tsx
+```
+
+- Proteção de rota em `middleware.ts` lendo o cookie de sessão + `layout.tsx` de cada grupo validando o papel com `/auth/eu`.
+- `(gestao)` e `(admin)` compartilham componentes de composição de comunicado; extrair para `components/comunicado/`.
+- O grêmio usa `(gestao)` com o botão de ação trocado: **"Solicitar autorização"** em vez de **"Publicar"**, e um badge de status na listagem.
+
+---
+
+## 9. Estrutura de módulos NestJS
+
+```
+src/
+├─ auth/            # login, refresh, guards, decorators @Papeis @UsuarioAtual
+├─ usuarios/        # CRUD, importação em lote, perfil de aluno
+├─ cursos/
+├─ comunicados/     # CRUD, publicação, state machine, segmentação
+│  ├─ segmentacao.service.ts     # resolve público-alvo e interseções
+│  └─ comunicado-state.service.ts
+├─ conflitos/       # detecção, reavaliação, resolução
+├─ autorizacoes/    # fluxo do grêmio
+├─ agenda/          # itens, dispensas, fan-out, export ICS
+├─ notificacoes/
+├─ uploads/
+├─ auditoria/       # interceptor + consulta
+├─ dashboard/
+└─ comum/           # filtros de exceção, pipes, paginação, prisma.service
+```
+
+---
+
+## 10. Pontos em aberto — decidir antes de implementar
+
+1. **Alunos com dois cursos ou turno misto?** O modelo atual assume 1 curso + 1 série + 1 turno por aluno. Se houver contraturno, `PerfilAluno` precisa virar N:N.
+2. **Ano letivo.** Não há campo de ano/período. Na virada de 2026 para 2027 os alunos sobem de série e os comunicados antigos ficam com público-alvo histórico incorreto. Sugestão: adicionar `anoLetivo Int` em `PerfilAluno` e `Comunicado`, com filtro implícito pelo ano corrente.
+3. **E-mail transacional.** A redefinição de senha e as notificações pressupõem envio de e-mail. Se não houver provedor, o Super Admin precisa entregar a senha provisória manualmente — nesse caso, `POST /auth/senha/esqueci` vira uma solicitação que aparece na fila do SA.
+4. **Notificações em tempo real.** As rotas acima são polling (`/notificacoes/contagem` a cada 60s). SSE ou WebSocket é uma evolução, não um requisito inicial.
+5. **Granularidade do conflito.** Hoje só detecta sobreposição de horário. Vale considerar conflito de *local* (duas coisas no mesmo espaço) como um segundo tipo.
+6. **Retenção de justificativas.** Justificativas de dispensa são texto livre escrito por menores de idade. Definir por quanto tempo ficam armazenadas e quem, além do autor e do SA, pode lê-las.
+
+---
+
+## 11. Ordem sugerida de implementação
+
+1. Prisma schema + migrations + seed (1 SA, 3 cursos, ~30 alunos fake)
+2. `auth` completo (login, refresh, guards, troca de senha obrigatória)
+3. `usuarios` + `cursos` + importação em lote
+4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`
+5. Publicação + fan-out de agenda (sem conflito ainda)
+6. `agenda` do aluno + dispensas
+7. `conflitos` (detecção, dry-run, publicação forçada, reavaliação)
+8. `autorizacoes` do grêmio
+9. `notificacoes` + `auditoria` + `dashboard`
+10. Relatórios de participantes e exportações
+
+Cada etapa deve sair com testes e2e das rotas do módulo antes de seguir para a próxima.

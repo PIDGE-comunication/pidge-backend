@@ -1,0 +1,27 @@
+# dependências
+node_modules/
+
+# build
+dist/
+build/
+*.tsbuildinfo
+
+# ambiente — nunca versionar credenciais reais
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# testes
+coverage/
+
+# logs
+*.log
+npm-debug.log*
+
+# editores / SO
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

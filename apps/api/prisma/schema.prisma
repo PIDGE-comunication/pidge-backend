@@ -1,0 +1,270 @@
+// Pidge — schema de domínio.
+// Transcrição da seção 3 da especificação (docs/pidge-especificacao-api.md).
+// Os nomes físicos em snake_case seguem o SQL da seção 6.2 da especificação.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Papel {
+  SUPER_ADMIN
+  ADMIN
+  GREMIO
+  ALUNO
+
+  @@map("papel")
+}
+
+enum Turno {
+  MANHA
+  TARDE
+  NOITE
+  INTEGRAL
+
+  @@map("turno")
+}
+
+enum Serie {
+  PRIMEIRO
+  SEGUNDO
+  TERCEIRO
+
+  @@map("serie")
+}
+
+enum NivelObrig {
+  INFORMATIVO
+  OPCIONAL
+  OBRIGATORIO
+
+  @@map("nivel_obrig")
+}
+
+enum StatusComunicado {
+  RASCUNHO
+  AGUARDANDO_AUTORIZACAO
+  AUTORIZADO
+  REJEITADO
+  PUBLICADO
+  ARQUIVADO
+
+  @@map("status_comunicado")
+}
+
+enum StatusItemAgenda {
+  CONFIRMADO
+  DISPENSADO
+
+  @@map("status_item_agenda")
+}
+
+enum StatusConflito {
+  PENDENTE
+  RESOLVIDO
+  CONVIVENCIA_AUTORIZADA
+
+  @@map("status_conflito")
+}
+
+enum StatusSolicitacao {
+  PENDENTE
+  APROVADA
+  RECUSADA
+  CANCELADA
+
+  @@map("status_solicitacao")
+}
+
+model Usuario {
+  id                 String    @id @default(uuid())
+  nome               String
+  email              String    @unique
+  senhaHash          String    @map("senha_hash")
+  papel              Papel
+  ativo              Boolean   @default(true)
+  precisaTrocarSenha Boolean   @default(true) @map("precisa_trocar_senha")
+  ultimoLoginEm      DateTime? @map("ultimo_login_em")
+  criadoEm           DateTime  @default(now()) @map("criado_em")
+  atualizadoEm       DateTime  @updatedAt @map("atualizado_em")
+  deletadoEm         DateTime? @map("deletado_em") // soft delete
+
+  perfilAluno  PerfilAluno?
+  comunicados  Comunicado[]   @relation("autor")
+  itensAgenda  ItemAgenda[]
+  notificacoes Notificacao[]
+  logs         LogAuditoria[] @relation("ator")
+
+  @@index([papel, ativo])
+  @@map("usuario")
+}
+
+model PerfilAluno {
+  id        String  @id @default(uuid())
+  usuarioId String  @unique @map("usuario_id")
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  matricula String  @unique
+  cursoId   String  @map("curso_id")
+  curso     Curso   @relation(fields: [cursoId], references: [id])
+  serie     Serie
+  turno     Turno
+
+  @@index([cursoId, serie, turno])
+  @@map("perfil_aluno")
+}
+
+model Curso {
+  id        String         @id @default(uuid())
+  nome      String         @unique
+  sigla     String         @unique
+  ativo     Boolean        @default(true)
+  alunos    PerfilAluno[]
+  segmentos SegmentoAlvo[]
+
+  @@map("curso")
+}
+
+model Comunicado {
+  id      String           @id @default(uuid())
+  titulo  String
+  corpo   String // markdown / rich text serializado
+  autorId String           @map("autor_id")
+  autor   Usuario          @relation("autor", fields: [autorId], references: [id])
+  nivel   NivelObrig
+  status  StatusComunicado @default(RASCUNHO)
+
+  inicioExibicao DateTime  @map("inicio_exibicao")
+  fimExibicao    DateTime  @map("fim_exibicao")
+  inicioEvento   DateTime? @map("inicio_evento") // null = comunicado sem evento
+  fimEvento      DateTime? @map("fim_evento")
+  local          String?
+
+  publicadoEm  DateTime? @map("publicado_em")
+  criadoEm     DateTime  @default(now()) @map("criado_em")
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em")
+  deletadoEm   DateTime? @map("deletado_em")
+
+  segmentos   SegmentoAlvo[]
+  anexos      Anexo[]
+  itensAgenda ItemAgenda[]
+  solicitacao SolicitacaoAutorizacao?
+  conflitosA  Conflito[]              @relation("comunicadoA")
+  conflitosB  Conflito[]              @relation("comunicadoB")
+
+  @@index([status, inicioExibicao, fimExibicao])
+  @@index([inicioEvento, fimEvento])
+  @@map("comunicado")
+}
+
+model SegmentoAlvo {
+  id           String     @id @default(uuid())
+  comunicadoId String     @map("comunicado_id")
+  comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  cursoId      String?    @map("curso_id") // null = todos os cursos
+  curso        Curso?     @relation(fields: [cursoId], references: [id])
+  serie        Serie? // null = todas as séries
+  turno        Turno? // null = todos os turnos
+
+  @@index([cursoId, serie, turno])
+  @@map("segmento_alvo")
+}
+
+model Anexo {
+  id           String     @id @default(uuid())
+  comunicadoId String     @map("comunicado_id")
+  comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  url          String
+  nomeArquivo  String     @map("nome_arquivo")
+  mimeType     String     @map("mime_type")
+  tamanhoBytes Int        @map("tamanho_bytes")
+  ordem        Int        @default(0)
+
+  @@map("anexo")
+}
+
+model ItemAgenda {
+  id            String           @id @default(uuid())
+  alunoId       String           @map("aluno_id")
+  aluno         Usuario          @relation(fields: [alunoId], references: [id], onDelete: Cascade)
+  comunicadoId  String           @map("comunicado_id")
+  comunicado    Comunicado       @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  status        StatusItemAgenda @default(CONFIRMADO)
+  automatico    Boolean          @default(false) // true = veio de comunicado OBRIGATORIO
+  justificativa String? // obrigatório quando status = DISPENSADO
+  dispensadoEm  DateTime?        @map("dispensado_em")
+  lidoEm        DateTime?        @map("lido_em")
+  criadoEm      DateTime         @default(now()) @map("criado_em")
+
+  @@unique([alunoId, comunicadoId])
+  @@index([alunoId, status])
+  @@map("item_agenda")
+}
+
+model SolicitacaoAutorizacao {
+  id            String            @id @default(uuid())
+  comunicadoId  String            @unique @map("comunicado_id")
+  comunicado    Comunicado        @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  solicitanteId String            @map("solicitante_id")
+  status        StatusSolicitacao @default(PENDENTE)
+  revisorId     String?           @map("revisor_id")
+  parecer       String? // obrigatório quando RECUSADA
+  solicitadoEm  DateTime          @default(now()) @map("solicitado_em")
+  revisadoEm    DateTime?         @map("revisado_em")
+
+  @@index([status, solicitadoEm])
+  @@map("solicitacao_autorizacao")
+}
+
+model Conflito {
+  id             String         @id @default(uuid())
+  comunicadoAId  String         @map("comunicado_a_id") // o mais antigo (publicado primeiro)
+  comunicadoA    Comunicado     @relation("comunicadoA", fields: [comunicadoAId], references: [id], onDelete: Cascade)
+  comunicadoBId  String         @map("comunicado_b_id") // o que foi publicado por cima
+  comunicadoB    Comunicado     @relation("comunicadoB", fields: [comunicadoBId], references: [id], onDelete: Cascade)
+  status         StatusConflito @default(PENDENTE)
+  alunosAfetados Int            @map("alunos_afetados")
+  detectadoEm    DateTime       @default(now()) @map("detectado_em")
+  resolvidoEm    DateTime?      @map("resolvido_em")
+  resolvidoPor   String?        @map("resolvido_por")
+  observacao     String?
+
+  @@unique([comunicadoAId, comunicadoBId])
+  @@index([status])
+  @@map("conflito")
+}
+
+model Notificacao {
+  id           String    @id @default(uuid())
+  usuarioId    String    @map("usuario_id")
+  usuario      Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo         String // CONFLITO_DETECTADO | AUTORIZACAO_SOLICITADA | ...
+  titulo       String
+  mensagem     String
+  linkRelativo String?   @map("link_relativo")
+  lidaEm       DateTime? @map("lida_em")
+  criadoEm     DateTime  @default(now()) @map("criado_em")
+
+  @@index([usuarioId, lidaEm])
+  @@map("notificacao")
+}
+
+model LogAuditoria {
+  id            String   @id @default(uuid())
+  atorId        String?  @map("ator_id")
+  ator          Usuario? @relation("ator", fields: [atorId], references: [id])
+  acao          String // USUARIO_EXCLUIDO | COMUNICADO_PUBLICADO | ...
+  entidade      String
+  entidadeId    String   @map("entidade_id")
+  payloadAntes  Json?    @map("payload_antes")
+  payloadDepois Json?    @map("payload_depois")
+  ip            String?
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  @@index([entidade, entidadeId])
+  @@index([criadoEm])
+  @@map("log_auditoria")
+}

@@ -1,0 +1,372 @@
+/**
+ * Seed do Pidge.
+ *
+ * Idempotente: toda escrita é `upsert` por chave natural (e-mail, sigla) ou por
+ * id fixo, no caso dos comunicados. Rodar duas vezes não duplica nada.
+ *
+ *   npx prisma db seed        (a partir da raiz do repositório)
+ */
+import {
+  NivelObrig,
+  Papel,
+  PrismaClient,
+  Serie,
+  StatusComunicado,
+  Turno,
+} from '@prisma/client';
+import * as argon2 from 'argon2';
+
+const prisma = new PrismaClient();
+
+// --- credenciais de desenvolvimento -----------------------------------------
+// Valores conhecidos, para uso local. Nunca replicar em ambiente real.
+const SENHA_GESTORES = 'Pidge@2026';
+const SENHA_ALUNOS = 'Aluno@2026';
+
+const ANO_DA_MATRICULA = 2026;
+
+// --- cursos ------------------------------------------------------------------
+const CURSOS = [
+  { nome: 'Desenvolvimento de Sistemas', sigla: 'DS' },
+  { nome: 'Administração', sigla: 'ADM' },
+  { nome: 'Enfermagem', sigla: 'ENF' },
+] as const;
+
+// --- gestores ----------------------------------------------------------------
+const GESTORES = [
+  {
+    nome: 'Marina Alves',
+    email: 'super.admin@pidge.local',
+    papel: Papel.SUPER_ADMIN,
+  },
+  { nome: 'Carlos Beltrão', email: 'admin@pidge.local', papel: Papel.ADMIN },
+  {
+    nome: 'Grêmio Estudantil',
+    email: 'gremio@pidge.local',
+    papel: Papel.GREMIO,
+  },
+] as const;
+
+// --- alunos ------------------------------------------------------------------
+const PRIMEIROS_NOMES = [
+  'Ana', 'Bruno', 'Camila', 'Diego', 'Eduarda', 'Felipe', 'Gabriela', 'Heitor',
+  'Isabela', 'João', 'Karina', 'Lucas', 'Mariana', 'Nicolas', 'Olívia', 'Pedro',
+  'Queila', 'Rafael', 'Sofia', 'Thiago', 'Ursula', 'Vitor', 'Wanda', 'Xavier',
+  'Yasmin', 'Zeca', 'Alice', 'Bernardo', 'Clara', 'Daniel',
+];
+
+const SOBRENOMES = [
+  'Silva', 'Santos', 'Oliveira', 'Souza', 'Pereira', 'Lima', 'Carvalho',
+  'Ferreira', 'Rodrigues', 'Almeida',
+];
+
+const SERIES = [Serie.PRIMEIRO, Serie.SEGUNDO, Serie.TERCEIRO];
+const TURNOS = [Turno.MANHA, Turno.TARDE];
+const TOTAL_DE_ALUNOS = 30;
+
+// --- comunicados -------------------------------------------------------------
+// Ids fixos para que o seed seja idempotente (Comunicado não tem chave natural).
+const ID_SIMULADO = '11111111-1111-4111-8111-111111111111';
+const ID_FEIRA = '22222222-2222-4222-8222-222222222222';
+const ID_CANTINA = '33333333-3333-4333-8333-333333333333';
+const ID_TCC = '44444444-4444-4444-8444-444444444444';
+const ID_REUNIAO_PAIS = '55555555-5555-4555-8555-555555555555';
+const ID_PALESTRA = '66666666-6666-4666-8666-666666666666';
+
+const PUBLICADO_EM = new Date('2026-08-15T09:00:00-03:00');
+
+interface SegmentoDoSeed {
+  cursoSigla: string | null;
+  serie: Serie | null;
+  turno: Turno | null;
+}
+
+interface ComunicadoDoSeed {
+  id: string;
+  titulo: string;
+  corpo: string;
+  emailDoAutor: string;
+  nivel: NivelObrig;
+  inicioExibicao: Date;
+  fimExibicao: Date;
+  inicioEvento: Date | null;
+  fimEvento: Date | null;
+  local: string | null;
+  segmentos: SegmentoDoSeed[];
+}
+
+const COMUNICADOS: ComunicadoDoSeed[] = [
+  {
+    // OBRIGATORIO + escola inteira: um único segmento (null, null, null).
+    id: ID_SIMULADO,
+    titulo: 'Simulado ENEM',
+    corpo:
+      '## Simulado ENEM\n\nProva em formato oficial, com redação. ' +
+      'Traga documento com foto e caneta preta.',
+    emailDoAutor: 'admin@pidge.local',
+    nivel: NivelObrig.OBRIGATORIO,
+    inicioExibicao: new Date('2026-09-01T08:00:00-03:00'),
+    fimExibicao: new Date('2026-09-12T23:59:00-03:00'),
+    inicioEvento: new Date('2026-09-12T13:00:00-03:00'),
+    fimEvento: new Date('2026-09-12T17:00:00-03:00'),
+    local: 'Bloco C — salas 12 a 18',
+    segmentos: [{ cursoSigla: null, serie: null, turno: null }],
+  },
+  {
+    // OPCIONAL, dois cursos inteiros: um segmento por curso.
+    id: ID_FEIRA,
+    titulo: 'Feira de Profissões',
+    corpo:
+      '## Feira de Profissões\n\nEmpresas parceiras e egressos apresentam ' +
+      'trajetórias de carreira. Participação livre.',
+    emailDoAutor: 'gremio@pidge.local',
+    nivel: NivelObrig.OPCIONAL,
+    inicioExibicao: new Date('2026-09-05T08:00:00-03:00'),
+    fimExibicao: new Date('2026-09-30T23:59:00-03:00'),
+    inicioEvento: new Date('2026-09-26T09:00:00-03:00'),
+    fimEvento: new Date('2026-09-26T16:00:00-03:00'),
+    local: 'Ginásio poliesportivo',
+    segmentos: [
+      { cursoSigla: 'DS', serie: null, turno: null },
+      { cursoSigla: 'ADM', serie: null, turno: null },
+    ],
+  },
+  {
+    // INFORMATIVO e sem evento: nunca entra na agenda nem em conflito.
+    id: ID_CANTINA,
+    titulo: 'Alteração no cardápio da cantina',
+    corpo:
+      '## Cardápio\n\nA partir de setembro a cantina passa a oferecer opção ' +
+      'vegetariana diariamente.',
+    emailDoAutor: 'admin@pidge.local',
+    nivel: NivelObrig.INFORMATIVO,
+    inicioExibicao: new Date('2026-08-20T07:00:00-03:00'),
+    fimExibicao: new Date('2026-09-10T23:59:00-03:00'),
+    inicioEvento: null,
+    fimEvento: null,
+    local: null,
+    segmentos: [{ cursoSigla: null, serie: null, turno: Turno.MANHA }],
+  },
+  {
+    id: ID_TCC,
+    titulo: 'Entrega dos TCCs — 3º ano',
+    corpo:
+      '## Entrega dos TCCs\n\nDefesa perante banca. A ausência sem dispensa ' +
+      'justificada reprova o componente.',
+    emailDoAutor: 'admin@pidge.local',
+    nivel: NivelObrig.OBRIGATORIO,
+    inicioExibicao: new Date('2026-10-01T08:00:00-03:00'),
+    fimExibicao: new Date('2026-11-20T23:59:00-03:00'),
+    inicioEvento: new Date('2026-11-20T13:00:00-03:00'),
+    fimEvento: new Date('2026-11-20T18:00:00-03:00'),
+    local: 'Auditório',
+    segmentos: [{ cursoSigla: null, serie: Serie.TERCEIRO, turno: null }],
+  },
+
+  // ---------------------------------------------------------------------------
+  // ATENÇÃO: a sobreposição entre os dois comunicados abaixo é INTENCIONAL.
+  //
+  // Ambos atingem exatamente o mesmo público — (todos os cursos, TERCEIRO, TARDE)
+  // — e seus eventos se cruzam em 14/09/2026 das 15h às 16h, uma hora de
+  // sobreposição. Servem de fixture para a detecção de conflito da tarefa 7 da
+  // ordem de implementação. Não "corrija" os horários.
+  //
+  // Nenhum outro par de comunicados do seed se sobrepõe.
+  // ---------------------------------------------------------------------------
+  {
+    id: ID_REUNIAO_PAIS,
+    titulo: 'Reunião de Pais — 3º ano tarde',
+    corpo:
+      '## Reunião de Pais\n\nBalanço do bimestre e orientações sobre o ' +
+      'processo de vestibular.',
+    emailDoAutor: 'admin@pidge.local',
+    nivel: NivelObrig.OPCIONAL,
+    inicioExibicao: new Date('2026-09-01T08:00:00-03:00'),
+    fimExibicao: new Date('2026-09-14T23:59:00-03:00'),
+    inicioEvento: new Date('2026-09-14T14:00:00-03:00'),
+    fimEvento: new Date('2026-09-14T16:00:00-03:00'),
+    local: 'Auditório',
+    segmentos: [
+      { cursoSigla: null, serie: Serie.TERCEIRO, turno: Turno.TARDE },
+    ],
+  },
+  {
+    id: ID_PALESTRA,
+    titulo: 'Palestra sobre Vestibular — 3º ano tarde',
+    corpo:
+      '## Palestra sobre Vestibular\n\nConvidados de três universidades ' +
+      'públicas falam sobre cronograma de inscrições.',
+    emailDoAutor: 'gremio@pidge.local',
+    nivel: NivelObrig.OBRIGATORIO,
+    inicioExibicao: new Date('2026-09-02T08:00:00-03:00'),
+    fimExibicao: new Date('2026-09-14T23:59:00-03:00'),
+    inicioEvento: new Date('2026-09-14T15:00:00-03:00'),
+    fimEvento: new Date('2026-09-14T17:00:00-03:00'),
+    local: 'Bloco A — sala 05',
+    segmentos: [
+      { cursoSigla: null, serie: Serie.TERCEIRO, turno: Turno.TARDE },
+    ],
+  },
+];
+
+async function semearCursos(): Promise<Map<string, string>> {
+  const porSigla = new Map<string, string>();
+
+  for (const curso of CURSOS) {
+    const registro = await prisma.curso.upsert({
+      where: { sigla: curso.sigla },
+      update: { nome: curso.nome, ativo: true },
+      create: { nome: curso.nome, sigla: curso.sigla },
+    });
+    porSigla.set(curso.sigla, registro.id);
+  }
+
+  return porSigla;
+}
+
+async function semearGestores(): Promise<Map<string, string>> {
+  const senhaHash = await argon2.hash(SENHA_GESTORES);
+  const porEmail = new Map<string, string>();
+
+  for (const gestor of GESTORES) {
+    const registro = await prisma.usuario.upsert({
+      where: { email: gestor.email },
+      update: { nome: gestor.nome, papel: gestor.papel, ativo: true },
+      create: {
+        nome: gestor.nome,
+        email: gestor.email,
+        senhaHash,
+        papel: gestor.papel,
+        precisaTrocarSenha: false,
+      },
+    });
+    porEmail.set(gestor.email, registro.id);
+  }
+
+  return porEmail;
+}
+
+async function semearAlunos(cursos: Map<string, string>): Promise<number> {
+  // Um único hash reaproveitado: todos os alunos compartilham a senha padrão e
+  // o seed fica rápido e estável entre execuções.
+  const senhaHash = await argon2.hash(SENHA_ALUNOS);
+  const siglas = CURSOS.map((curso) => curso.sigla);
+
+  for (let indice = 0; indice < TOTAL_DE_ALUNOS; indice += 1) {
+    const sigla = siglas[indice % siglas.length];
+    const serie = SERIES[Math.floor(indice / siglas.length) % SERIES.length];
+    const turno = TURNOS[indice % TURNOS.length];
+
+    const cursoId = cursos.get(sigla);
+    if (cursoId === undefined) {
+      throw new Error(`Curso ${sigla} não foi semeado.`);
+    }
+
+    const sequencial = String(indice + 1).padStart(3, '0');
+    const matricula = `${ANO_DA_MATRICULA}${sequencial}`;
+    const email = `${matricula}@aluno.pidge.local`;
+    const nome = `${PRIMEIROS_NOMES[indice % PRIMEIROS_NOMES.length]} ${
+      SOBRENOMES[indice % SOBRENOMES.length]
+    }`;
+
+    // O primeiro aluno fica com a troca de senha pendente, para exercitar o
+    // fluxo de primeiro acesso. Os demais entram direto.
+    const precisaTrocarSenha = indice === 0;
+
+    const usuario = await prisma.usuario.upsert({
+      where: { email },
+      update: { nome, ativo: true },
+      create: {
+        nome,
+        email,
+        senhaHash,
+        papel: Papel.ALUNO,
+        precisaTrocarSenha,
+      },
+    });
+
+    await prisma.perfilAluno.upsert({
+      where: { usuarioId: usuario.id },
+      update: { cursoId, serie, turno },
+      create: { usuarioId: usuario.id, matricula, cursoId, serie, turno },
+    });
+  }
+
+  return TOTAL_DE_ALUNOS;
+}
+
+async function semearComunicados(
+  autores: Map<string, string>,
+  cursos: Map<string, string>,
+): Promise<number> {
+  for (const comunicado of COMUNICADOS) {
+    const autorId = autores.get(comunicado.emailDoAutor);
+    if (autorId === undefined) {
+      throw new Error(`Autor ${comunicado.emailDoAutor} não foi semeado.`);
+    }
+
+    const dados = {
+      titulo: comunicado.titulo,
+      corpo: comunicado.corpo,
+      autorId,
+      nivel: comunicado.nivel,
+      status: StatusComunicado.PUBLICADO,
+      inicioExibicao: comunicado.inicioExibicao,
+      fimExibicao: comunicado.fimExibicao,
+      inicioEvento: comunicado.inicioEvento,
+      fimEvento: comunicado.fimEvento,
+      local: comunicado.local,
+      publicadoEm: PUBLICADO_EM,
+    };
+
+    // Segmentos não têm chave natural: recriá-los a cada execução é o que
+    // mantém o seed idempotente sem duplicar linhas.
+    await prisma.$transaction([
+      prisma.comunicado.upsert({
+        where: { id: comunicado.id },
+        update: dados,
+        create: { id: comunicado.id, ...dados },
+      }),
+      prisma.segmentoAlvo.deleteMany({
+        where: { comunicadoId: comunicado.id },
+      }),
+      prisma.segmentoAlvo.createMany({
+        data: comunicado.segmentos.map((segmento) => ({
+          comunicadoId: comunicado.id,
+          cursoId:
+            segmento.cursoSigla === null
+              ? null
+              : (cursos.get(segmento.cursoSigla) ?? null),
+          serie: segmento.serie,
+          turno: segmento.turno,
+        })),
+      }),
+    ]);
+  }
+
+  return COMUNICADOS.length;
+}
+
+async function main(): Promise<void> {
+  const cursos = await semearCursos();
+  const gestores = await semearGestores();
+  const totalDeAlunos = await semearAlunos(cursos);
+  const totalDeComunicados = await semearComunicados(gestores, cursos);
+
+  console.log('Seed concluído:');
+  console.log(`  cursos:       ${cursos.size}`);
+  console.log(`  gestores:     ${gestores.size} (senha ${SENHA_GESTORES})`);
+  console.log(`  alunos:       ${totalDeAlunos} (senha ${SENHA_ALUNOS})`);
+  console.log(`  comunicados:  ${totalDeComunicados}, todos PUBLICADO`);
+  console.log('  sobreposição intencional: Reunião de Pais x Palestra sobre');
+  console.log('  Vestibular, 14/09/2026 das 15h às 16h, 3º ano tarde.');
+}
+
+main()
+  .catch((erro: unknown) => {
+    console.error(erro);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    void prisma.$disconnect();
+  });
