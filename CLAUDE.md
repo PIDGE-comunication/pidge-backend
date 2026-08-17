@@ -7,7 +7,7 @@
 
 Pidge (Plataforma Integrada de Divulgação e Gestão Escolar) — plataforma de comunicados para uma escola de ensino médio com técnico integrado. Gestores publicam comunicados direcionados a segmentos da escola; alunos os leem e registram em uma agenda pessoal.
 
-**A especificação completa está em `docs/especificacao-api.md`. Ela é a fonte da verdade.** Leia antes de qualquer tarefa e não improvise regra de negócio que não esteja lá.
+**A especificação completa está em `docs/pidge-especificacao-api.md`. Ela é a fonte da verdade.** Leia antes de qualquer tarefa e não improvise regra de negócio que não esteja lá.
 
 ## Stack
 
@@ -28,7 +28,7 @@ pidge/
 │  ├─ api/    # NestJS
 │  └─ web/    # Next.js (já existe, hoje com mocks)
 ├─ docs/
-│  └─ especificacao-api.md
+│  └─ pidge-especificacao-api.md
 └─ docker-compose.yml
 ```
 

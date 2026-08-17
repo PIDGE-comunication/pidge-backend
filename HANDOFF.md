@@ -15,9 +15,9 @@ assistente de IA.
 3. Leia **`docs/pendencias-tecnicas.md`** — decisões adiadas, armadilhas e o que
    está esperando decisão do dono do projeto.
 
-> ⚠️ O `CLAUDE.md` aponta para `docs/especificacao-api.md`, mas o arquivo se
-> chama `docs/pidge-especificacao-api.md`. Ele também descreve um `apps/web` que
-> não existe neste repositório — o frontend fica em repositório separado.
+> ⚠️ O bloco de estrutura do `CLAUDE.md` ainda descreve um `apps/web` com o
+> Next.js. Esse diretório **não existe aqui** — o frontend fica em repositório
+> separado. Este repositório é só a API.
 
 ---
 
