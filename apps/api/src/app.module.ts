@@ -2,11 +2,14 @@ import { join } from 'node:path';
 
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { AgendaModule } from './agenda/agenda.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
 import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { PapeisGuard } from './auth/guards/papeis.guard';
+import { TrocaDeSenhaGuard } from './auth/guards/troca-de-senha.guard';
 import { AutorizacoesModule } from './autorizacoes/autorizacoes.module';
 import { ComumModule } from './comum/comum.module';
 import { FiltroDeExcecaoGlobal } from './comum/erros/filtro-de-excecao-global';
@@ -42,6 +45,12 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
   providers: [
     // Registrado por DI para que o filtro receba o RelogioService.
     { provide: APP_FILTER, useClass: FiltroDeExcecaoGlobal },
+
+    // Cascata de guards da seção 4, nesta ordem: autentica, checa se a troca
+    // de senha está pendente e só então confere o papel.
+    { provide: APP_GUARD, useExisting: JwtAuthGuard },
+    { provide: APP_GUARD, useExisting: TrocaDeSenhaGuard },
+    { provide: APP_GUARD, useExisting: PapeisGuard },
   ],
 })
 export class AppModule {}

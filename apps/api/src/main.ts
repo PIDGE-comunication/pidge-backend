@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import cookieParser from 'cookie-parser';
 
 import { AppModule } from './app.module';
 import { PrismaService } from './comum/prisma/prisma.service';
@@ -10,6 +11,9 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
 
   app.setGlobalPrefix('api/v1');
+
+  // O refresh token chega em cookie httpOnly (seção 4).
+  app.use(cookieParser());
 
   app.useGlobalPipes(
     new ValidationPipe({

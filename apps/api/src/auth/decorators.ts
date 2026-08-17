@@ -1,0 +1,46 @@
+import {
+  createParamDecorator,
+  ExecutionContext,
+  SetMetadata,
+} from '@nestjs/common';
+import { Papel } from '@prisma/client';
+
+import { UsuarioAutenticado } from './tipos';
+import { RequisicaoAutenticada } from './requisicao-autenticada';
+
+export const CHAVE_PUBLICO = 'pidge:publico';
+export const CHAVE_PAPEIS = 'pidge:papeis';
+export const CHAVE_SENHA_PENDENTE = 'pidge:permite-senha-pendente';
+
+/** Dispensa o JwtAuthGuard. Só para login, refresh e os fluxos de senha. */
+export const Publico = (): MethodDecorator & ClassDecorator =>
+  SetMetadata(CHAVE_PUBLICO, true);
+
+/** Restringe a rota aos papéis informados (seção 7 da especificação). */
+export const Papeis = (...papeis: Papel[]): MethodDecorator & ClassDecorator =>
+  SetMetadata(CHAVE_PAPEIS, papeis);
+
+/**
+ * Libera a rota para quem está com `precisaTrocarSenha = true`.
+ * Pela tabela 4.1, só a própria rota de troca de senha se qualifica.
+ */
+export const PermiteSenhaPendente = (): MethodDecorator & ClassDecorator =>
+  SetMetadata(CHAVE_SENHA_PENDENTE, true);
+
+/** Injeta o usuário resolvido pelo JwtAuthGuard no parâmetro do handler. */
+export const UsuarioAtual = createParamDecorator(
+  (_dados: unknown, contexto: ExecutionContext): UsuarioAutenticado => {
+    const requisicao = contexto
+      .switchToHttp()
+      .getRequest<RequisicaoAutenticada>();
+
+    if (requisicao.usuario === undefined) {
+      // Só acontece se alguém usar @UsuarioAtual() em rota @Publico().
+      throw new Error(
+        '@UsuarioAtual() exige uma rota protegida pelo JwtAuthGuard.',
+      );
+    }
+
+    return requisicao.usuario;
+  },
+);
