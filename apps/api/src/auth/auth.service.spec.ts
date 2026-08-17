@@ -60,6 +60,10 @@ interface Mocks {
     gerarTokenDeRedefinicao: jest.Mock;
     hashDe: jest.Mock;
   };
+  entregador: {
+    entregarTokenDeRedefinicao: jest.Mock;
+    entregarSenhaProvisoria: jest.Mock;
+  };
 }
 
 function montar(): Mocks {
@@ -102,14 +106,20 @@ function montar(): Mocks {
 
   const relogio = { agora: () => AGORA } as RelogioService;
 
+  const entregador = {
+    entregarTokenDeRedefinicao: jest.fn().mockResolvedValue(undefined),
+    entregarSenhaProvisoria: jest.fn().mockResolvedValue(undefined),
+  };
+
   const servico = new AuthService(
     prisma as unknown as PrismaService,
     senhas as unknown as SenhaService,
     tokens as unknown as TokenService,
     relogio,
+    entregador,
   );
 
-  return { servico, prisma, senhas, tokens };
+  return { servico, prisma, senhas, tokens, entregador };
 }
 
 beforeEach(() => {

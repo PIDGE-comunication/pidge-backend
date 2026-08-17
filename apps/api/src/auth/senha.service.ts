@@ -1,5 +1,14 @@
+import { randomInt } from 'node:crypto';
+
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
+
+/**
+ * Alfabeto sem os caracteres que se confundem quando a senha é lida em voz alta
+ * ou copiada de um papel: O/0, I/l/1, S/5.
+ */
+const ALFABETO = 'ABCDEFGHJKMNPQRTUVWXYZ2346789';
+const TAMANHO_DA_SENHA_PROVISORIA = 10;
 
 /**
  * Hash e verificação de senha.
@@ -24,5 +33,22 @@ export class SenhaService {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Senha provisória para contas criadas pelo Super Admin (§5.2).
+   *
+   * Aleatória por `randomInt`, não por `Math.random`. Quem recebe é obrigado a
+   * trocar no primeiro acesso, então ela só precisa resistir ao tempo entre a
+   * emissão e a troca — e ser legível o bastante para ser ditada.
+   */
+  gerarSenhaProvisoria(): string {
+    let senha = '';
+
+    for (let i = 0; i < TAMANHO_DA_SENHA_PROVISORIA; i += 1) {
+      senha += ALFABETO[randomInt(ALFABETO.length)];
+    }
+
+    return senha;
   }
 }

@@ -1,5 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Papel, Prisma, Usuario } from '@prisma/client';
+
+import { ENTREGADOR_DE_CREDENCIAIS } from '../comum/entrega/entregador-de-credenciais';
+import type { EntregadorDeCredenciais } from '../comum/entrega/entregador-de-credenciais';
 
 import { EsqueciSenhaDto, RedefinirSenhaDto } from './dto/senha.dto';
 import { LoginDto } from './dto/login.dto';
@@ -59,6 +62,8 @@ export class AuthService {
     private readonly senhas: SenhaService,
     private readonly tokens: TokenService,
     private readonly relogio: RelogioService,
+    @Inject(ENTREGADOR_DE_CREDENCIAIS)
+    private readonly entregador: EntregadorDeCredenciais,
   ) {}
 
   async login(dto: LoginDto, sessao: DadosDaSessao): Promise<ResultadoDeLogin> {
@@ -286,9 +291,6 @@ export class AuthService {
   /**
    * Sempre termina sem erro, mesmo para e-mail inexistente — é o que impede a
    * rota de virar um oráculo de quais contas existem (§5.1).
-   *
-   * A entrega do token depende do item 3 da seção 10, ainda em aberto: fora de
-   * produção o token vai para o log, para o fluxo ser testável.
    */
   async esqueciSenha(dto: EsqueciSenhaDto): Promise<void> {
     const usuario = await this.prisma.usuario.findFirst({
@@ -309,8 +311,9 @@ export class AuthService {
       },
     });
 
-    this.logger.log(
-      `Token de redefinição gerado para ${usuario.email}: ${token.valor}`,
+    await this.entregador.entregarTokenDeRedefinicao(
+      { usuarioId: usuario.id, nome: usuario.nome, email: usuario.email },
+      token.valor,
     );
   }
 

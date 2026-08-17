@@ -59,9 +59,12 @@ do SHA-256 em `redefinicao_senha`, validade configurável por
 
 **O que falta.**
 
-1. Um `EntregadorDeToken` injetável, para o `AuthService` não saber como o token
-   viaja. Duas implementações previstas: e-mail (produção) e log (desenvolvimento
-   e testes), escolhidas por ambiente.
+1. ~~Um entregador injetável~~ — **feito na tarefa 3.** A interface
+   `EntregadorDeCredenciais` (`src/comum/entrega/`) cobre tanto o token de
+   redefinição quanto a senha provisória de `POST /usuarios`,
+   `/resetar-senha` e da importação em lote. A única implementação hoje é
+   `EntregadorPorLog`. Trocar para e-mail é trocar o `useClass` do
+   `EntregaModule`; nenhum service que injeta o token muda.
 2. Cliente de envio — provedor transacional (Resend, SendGrid, SES) ou o SMTP da
    própria escola.
 3. Template do e-mail, com o link apontando para
@@ -81,20 +84,12 @@ aplicação, o que significa que quem lê o log assume qualquer conta.
 
 ## 3. Rotas de gestão de sessão para o Super Admin
 
-**Status:** capacidade pronta, rota inexistente.
+**Status:** resolvido na tarefa 3.
 
-`AuthService.revogarSessoesDe(usuarioId)` e `AuthService.contarSessoesAtivas(usuarioId)`
-já existem e estão exportados pelo `AuthModule`.
-
-Falta ligá-los em:
-
-- `PATCH /usuarios/:id/credenciais` — a §5.2 promete "invalida sessões ativas".
-- `POST /usuarios/:id/resetar-senha` — deve derrubar as sessões junto.
-- `PATCH /usuarios/:id/status` com `ativo: false` — na prática o `JwtAuthGuard`
-  já barra na hora, porque relê o usuário no banco a cada requisição; ainda
-  assim convém revogar as sessões para o refresh não sobreviver.
-
-**Quando entra.** Tarefa 3 (`usuarios`).
+`AuthService.revogarSessoesDe(usuarioId)` está ligado em
+`PATCH /usuarios/:id/credenciais` (que devolve `sessoesEncerradas`),
+`POST /usuarios/:id/resetar-senha`, `PATCH /usuarios/:id/status` com
+`ativo: false` e `DELETE /usuarios/:id`.
 
 Não existe rota de SA para *listar* sessões de terceiros, e a especificação não
 prevê nenhuma. Se você quiser essa tela, é escopo novo.
@@ -137,3 +132,37 @@ liberadas para quem está com senha provisória. Como todas as demais rotas de
 
 Assim que a tarefa 3 criar a primeira rota protegida de verdade, acrescente um
 e2e que confirme o 403 para usuário com `precisaTrocarSenha = true`.
+
+---
+
+## 7. Códigos de erro fora da tabela 4.1
+
+**Status:** implementados como proposta, **pendentes de aprovação**.
+
+A tabela 4.1 não cobre nada do CRUD das §5.2 e §5.3 — não há como responder
+"curso com alunos vinculados → 409", que a própria §5.3 exige, nem "e-mail já
+cadastrado", nem "id não existe". Estes códigos foram criados em
+`CODIGOS_ADICIONAIS` (`src/comum/erros/codigos-de-erro.ts`), separados da
+tabela original para ela continuar auditável:
+
+| Código | HTTP | Quando |
+|---|---|---|
+| `USUARIO_NAO_ENCONTRADO` | 404 | id inexistente ou já excluído |
+| `CURSO_NAO_ENCONTRADO` | 404 | id de curso inexistente |
+| `EMAIL_EM_USO` | 409 | outro usuário ativo já usa o e-mail |
+| `MATRICULA_EM_USO` | 409 | matrícula repetida no mesmo ano letivo |
+| `CURSO_DUPLICADO` | 409 | nome ou sigla repetidos; `detalhes.campo` diz qual |
+| `CURSO_COM_ALUNOS` | 409 | `DELETE /cursos/:id` com matrículas vinculadas |
+| `PLANILHA_INVALIDA` | 422 | arquivo de importação ilegível ou em formato não aceito |
+
+**Decisão necessária:** aprovar, renomear ou incorporar à tabela 4.1 da
+especificação. São o contrato de erro com o frontend, então quanto antes melhor.
+
+---
+
+## 8. Testes e2e rodam em série
+
+`test/jest-e2e.json` fixa `maxWorkers: 1`. Os suites compartilham o mesmo banco
+e a limpeza de um apagava a fixture do outro quando rodavam em paralelo. Se um
+dia o tempo de e2e incomodar, a saída é um schema Postgres por worker, não
+aumentar o paralelismo.

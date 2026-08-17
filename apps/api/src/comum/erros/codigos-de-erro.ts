@@ -22,5 +22,26 @@ export const CODIGOS_DE_ERRO = {
 
 export type CodigoDeErro = keyof typeof CODIGOS_DE_ERRO;
 
+/**
+ * Códigos que a tabela 4.1 não prevê, mas que as rotas das seções 5.2 e 5.3
+ * exigem — não há como responder "curso com alunos vinculados → 409" (§5.3) ou
+ * "e-mail já cadastrado" sem um código.
+ *
+ * São uma PROPOSTA de extensão à tabela 4.1, pendente de aprovação. Ficam
+ * separados de propósito, para a tabela original continuar auditável.
+ * Ver docs/pendencias-tecnicas.md, item 7.
+ */
+export const CODIGOS_ADICIONAIS = {
+  USUARIO_NAO_ENCONTRADO: HttpStatus.NOT_FOUND,
+  CURSO_NAO_ENCONTRADO: HttpStatus.NOT_FOUND,
+  EMAIL_EM_USO: HttpStatus.CONFLICT,
+  MATRICULA_EM_USO: HttpStatus.CONFLICT,
+  CURSO_DUPLICADO: HttpStatus.CONFLICT,
+  CURSO_COM_ALUNOS: HttpStatus.CONFLICT,
+  PLANILHA_INVALIDA: HttpStatus.UNPROCESSABLE_ENTITY,
+} as const satisfies Record<string, HttpStatus>;
+
+export type CodigoAdicional = keyof typeof CODIGOS_ADICIONAIS;
+
 /** Código usado quando a exceção não é de domínio nem HTTP conhecida. */
 export const CODIGO_ERRO_INTERNO = 'ERRO_INTERNO';

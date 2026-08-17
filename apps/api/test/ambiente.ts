@@ -1,0 +1,95 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Papel } from '@prisma/client';
+import * as argon2 from 'argon2';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/comum/prisma/prisma.service';
+
+export const SENHA_DE_TESTE = 'SenhaDeTeste@2026';
+
+/** Sufixo comum a tudo que os testes criam, para a limpeza ser cirúrgica. */
+export const SUFIXO_DE_TESTE = '@pidge.test';
+
+export interface Ambiente {
+  app: INestApplication;
+  prisma: PrismaService;
+  servidor: App;
+}
+
+/** Sobe a aplicação com a mesma configuração do main.ts. */
+export async function subirAplicacao(): Promise<Ambiente> {
+  const modulo = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+
+  const app = modulo.createNestApplication();
+  app.setGlobalPrefix('api/v1');
+  app.use(cookieParser());
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  await app.init();
+
+  return {
+    app,
+    prisma: app.get(PrismaService),
+    servidor: app.getHttpServer() as App,
+  };
+}
+
+/**
+ * Cria um usuário direto no banco, já com a senha trocada — contas feitas pela
+ * API nascem com `precisaTrocarSenha`, o que barraria as rotas protegidas.
+ */
+export async function criarUsuario(
+  prisma: PrismaService,
+  email: string,
+  papel: Papel,
+): Promise<string> {
+  const usuario = await prisma.usuario.create({
+    data: {
+      nome: `Usuário ${papel}`,
+      email,
+      senhaHash: await argon2.hash(SENHA_DE_TESTE),
+      papel,
+      precisaTrocarSenha: false,
+    },
+    select: { id: true },
+  });
+
+  return usuario.id;
+}
+
+export async function autenticar(
+  servidor: App,
+  email: string,
+  senha = SENHA_DE_TESTE,
+): Promise<string> {
+  const resposta = await request(servidor)
+    .post('/api/v1/auth/login')
+    .send({ email, senha })
+    .expect(200);
+
+  return (resposta.body as { accessToken: string }).accessToken;
+}
+
+/** Remove tudo que os testes criaram, inclusive registros com e-mail anonimizado. */
+export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
+  await prisma.usuario.deleteMany({
+    where: {
+      OR: [
+        { email: { contains: SUFIXO_DE_TESTE } },
+        { nome: { startsWith: 'E2E ' } },
+      ],
+    },
+  });
+  await prisma.curso.deleteMany({ where: { sigla: { startsWith: 'ZZ' } } });
+}
