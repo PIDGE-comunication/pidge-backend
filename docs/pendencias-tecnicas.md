@@ -43,14 +43,35 @@ recurso com dono. Não deixe passar da tarefa 5.
 
 ---
 
-## 2. Entrega do token de redefinição de senha (§10, item 3)
+## 2. Entrega de credenciais (§10, item 3)
 
-**Status:** decidido — **e-mail transacional**. Implementar junto com a tarefa 3.
+**Status:** e-mail bloqueado por dependência institucional. A fila do Super Admin
+é o caminho viável.
 
-**Decisão.** A escola emite e-mail institucional para **todos**, alunos
-inclusive. Isso descarta a alternativa da fila do Super Admin que a §10 sugeria:
-ela existia para o caso de os alunos não terem e-mail, que não é o caso aqui.
-`POST /auth/senha/esqueci` envia o link de redefinição por e-mail.
+**Por quê.** A escola é uma ETEC e o e-mail institucional é do Centro Paula
+Souza, não dela. Consulta de DNS feita em 2026-08-17:
+
+```
+cps.sp.gov.br         MX → cps-sp-gov-br.mail.protection.outlook.com
+aluno.cps.sp.gov.br   MX → aluno-cps-sp-gov-br.mail.protection.outlook.com
+ambos:                TXT  v=spf1 include:spf.protection.outlook.com -all
+```
+
+Três consequências:
+
+1. É Microsoft 365 (Exchange Online), administrado pela TI central do CPS. A
+   escola não tem console do tenant.
+2. O SPF termina em `-all`, que é hard fail. Um servidor que não seja o da
+   Microsoft enviando como `@cps.sp.gov.br` é **rejeitado**, não apenas marcado
+   como spam. SMTP próprio na escola está fora de questão.
+3. O caminho legítimo depende da TI do CPS: registro de aplicativo no Entra ID
+   com permissão `Mail.Send` via Microsoft Graph (moderno e suportado), SMTP AUTH
+   numa caixa de serviço (a Microsoft está descontinuando), ou um conector de
+   relay autorizando o IP do servidor da escola.
+
+**Não faça:** usar a credencial da caixa de um professor para enviar. Quebra na
+primeira troca de senha, provavelmente viola a política de uso do CPS e coloca
+credencial de pessoa física em arquivo de configuração.
 
 **O que já existe.** Geração do token (384 bits aleatórios), persistência apenas
 do SHA-256 em `redefinicao_senha`, validade configurável por
@@ -65,20 +86,21 @@ do SHA-256 em `redefinicao_senha`, validade configurável por
    `/resetar-senha` e da importação em lote. A única implementação hoje é
    `EntregadorPorLog`. Trocar para e-mail é trocar o `useClass` do
    `EntregaModule`; nenhum service que injeta o token muda.
-2. Cliente de envio — provedor transacional (Resend, SendGrid, SES) ou o SMTP da
-   própria escola.
-3. Template do e-mail, com o link apontando para
-   `/(auth)/redefinir-senha/[token]`, rota que a §8 já prevê no front.
-4. Tratamento de falha de envio. O 202 não pode virar mentira quando o provedor
-   estiver fora do ar: registrar o erro e permitir reenvio.
-5. Configuração de domínio remetente com SPF e DKIM, senão o e-mail cai em spam.
-   Depende de quem administra o DNS da escola.
+2. Um `EntregadorPorFilaDoSuperAdmin`: registra a credencial pendente de entrega
+   em vez de enviá-la. O SA vê a fila no painel, resolve com
+   `POST /usuarios/:id/resetar-senha`, lê a senha na tela e entrega em mãos.
+   **Nenhuma senha em texto no banco** — a pendência guarda apenas de quem é.
+3. A rota de listagem dessa fila para o SA.
+4. `POST /auth/senha/esqueci` passa a alimentar a mesma fila.
 
-**Ainda não definido:** qual provedor ou SMTP usar. É a única entrada que falta
-para implementar.
+**Se um dia o CPS liberar o envio:** entra um `EntregadorPorMicrosoftGraph` e
+troca-se o `useClass` do `EntregaModule`. Fica pendente então o template do
+e-mail, com link para `/(auth)/redefinir-senha/[token]` (rota que a §8 já prevê),
+e o tratamento de falha de envio — o 202 não pode virar mentira quando o provedor
+está fora do ar.
 
-**Enquanto não estiver pronto:** não publique. Hoje o token vai para o log da
-aplicação, o que significa que quem lê o log assume qualquer conta.
+**Enquanto a fila não existir:** não publique. Hoje a credencial vai para o log
+da aplicação, o que significa que quem lê o log assume qualquer conta.
 
 ---
 
@@ -98,17 +120,53 @@ prevê nenhuma. Se você quiser essa tela, é escopo novo.
 
 ## 4. Regra de "ano letivo corrente"
 
-**Status:** evitada de propósito.
+**Status:** decidido — **tabela gerenciada pelo Super Admin**. A implementar
+antes da tarefa 4.
 
-`PerfilAluno` passou a ter uma linha por ano letivo. Falta definir como o sistema
-decide qual é o ano corrente: ano do calendário, configuração, ou uma tabela de
-período letivo com data de início e fim.
+Nem ano do calendário nem variável de ambiente: o ano corrente vira registro no
+banco, editável no painel. O motivo é operacional — a aplicação roda no servidor
+da escola e quem vira o ano em janeiro é a secretaria, não alguém com acesso de
+sysadmin para editar `.env` e reiniciar a API.
+
+**Forma prevista.** Uma tabela pequena — ano, início, fim e qual é o corrente —
+com leitura para qualquer autenticado e escrita restrita ao SA. Exatamente um
+ano pode estar corrente por vez.
 
 Onde isso já apareceu: `GET /auth/eu` devolve **a matrícula de maior `anoLetivo`**
 do aluno, em vez de "a do ano corrente", justamente para não inventar a regra.
+Revisar quando a tabela existir.
 
-**Quando decide.** Antes da tarefa 4 (`segmentacao.service`), que é onde a
+**Quando entra.** Antes da tarefa 4 (`segmentacao.service`), que é onde a
 resposta muda o resultado das consultas de público-alvo.
+
+---
+
+## 4b. Virada de ano letivo: criar as matrículas do ano seguinte
+
+**Status:** buraco identificado. Decidido resolver **pela importação**.
+
+O modelo de histórico de matrícula suporta repetência — verificado contra o
+banco: o mesmo aluno com `(2026, PRIMEIRO)`, `(2027, PRIMEIRO)` e
+`(2028, SEGUNDO)`, matrícula única, e duas matrículas no mesmo ano recusadas por
+constraint. O que **não** existe é rota para criar as matrículas do ano seguinte:
+
+- `POST /usuarios/importar` é orientado a pessoa: e-mail já existente conta como
+  `ignorado`. Reimportar a escola em 2027 não criaria matrícula nenhuma.
+- `PATCH /usuarios/:id` altera a matrícula **mais recente** em vez de criar uma
+  nova; usar isso na virada apagaria o histórico do ano anterior.
+
+E a repetência é o que impede automatizar: não se pode somar 1 na série de todo
+mundo, porque parte dos alunos fica onde está. A decisão de quem sobe e quem
+repete vem da escola, aluno a aluno — ou seja, de uma planilha.
+
+**O que fazer.** A importação passa a reconhecer o caso "usuário existe, mas não
+tem matrícula naquele `anoLetivo`" e cria a matrícula. O resultado ganha um
+contador: `criados` (conta nova), `matriculados` (matrícula nova em conta que já
+existia) e `ignorados` (nada a fazer). Mesmo arquivo, mesma tela, mesmo botão que
+a §5.2 chama de "é como a escola inteira entra no sistema".
+
+Isso muda o formato de resposta documentado na §5.2, que hoje só prevê
+`{ criados, ignorados, erros }`.
 
 ---
 
