@@ -458,7 +458,12 @@ describe('Usuários (e2e)', () => {
         .attach('arquivo', Buffer.from(csv), 'alunos.csv')
         .expect(201);
 
-      expect(body).toEqual({ criados: 3, ignorados: 0, erros: [] });
+      expect(body).toEqual({
+        criados: 3,
+        matriculados: 0,
+        ignorados: 0,
+        erros: [],
+      });
 
       const criado = await amb.prisma.usuario.findFirstOrThrow({
         where: { email: 'e2e.import1@pidge.test' },
@@ -486,7 +491,113 @@ describe('Usuários (e2e)', () => {
         .attach('arquivo', Buffer.from(csv), 'alunos.csv')
         .expect(201);
 
-      expect(body).toEqual({ criados: 0, ignorados: 1, erros: [] });
+      expect(body).toEqual({
+        criados: 0,
+        matriculados: 0,
+        ignorados: 1,
+        erros: [],
+      });
+    });
+
+    it('vira o ano letivo: mesma pessoa, matrícula nova', async () => {
+      const em2026 = [
+        cabecalho,
+        `E2E Virada,e2e.virada@pidge.test,ALUNO,ZZ8100,ZZU,PRIMEIRO,MANHA,2026`,
+      ].join('\n');
+
+      const primeira = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(em2026), 'alunos.csv')
+        .expect(201);
+
+      expect(primeira.body).toMatchObject({ criados: 1, matriculados: 0 });
+
+      // 2027: um sobe de série, e é a mesma conta.
+      const em2027 = [
+        cabecalho,
+        `E2E Virada,e2e.virada@pidge.test,ALUNO,ZZ8100,ZZU,SEGUNDO,MANHA,2027`,
+      ].join('\n');
+
+      const segunda = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(em2027), 'alunos.csv')
+        .expect(201);
+
+      expect(segunda.body).toEqual({
+        criados: 0,
+        matriculados: 1,
+        ignorados: 0,
+        erros: [],
+      });
+
+      const usuario = await amb.prisma.usuario.findFirstOrThrow({
+        where: { email: 'e2e.virada@pidge.test' },
+        include: { perfisAluno: { orderBy: { anoLetivo: 'asc' } } },
+      });
+
+      expect(usuario.perfisAluno).toHaveLength(2);
+      expect(usuario.perfisAluno.map((p) => [p.anoLetivo, p.serie])).toEqual([
+        [2026, Serie.PRIMEIRO],
+        [2027, Serie.SEGUNDO],
+      ]);
+      // A matrícula acompanha a pessoa, não o ano.
+      expect(new Set(usuario.perfisAluno.map((p) => p.matricula))).toEqual(
+        new Set(['ZZ8100']),
+      );
+    });
+
+    it('repetência: mesma série no ano seguinte', async () => {
+      const base = (ano: number, serie: string): string =>
+        [
+          cabecalho,
+          `E2E Repete,e2e.repete@pidge.test,ALUNO,ZZ8110,ZZU,${serie},TARDE,${ano}`,
+        ].join('\n');
+
+      await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(base(2026, 'PRIMEIRO')), 'a.csv')
+        .expect(201);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(base(2027, 'PRIMEIRO')), 'a.csv')
+        .expect(201);
+
+      expect(body).toMatchObject({ criados: 0, matriculados: 1 });
+
+      const usuario = await amb.prisma.usuario.findFirstOrThrow({
+        where: { email: 'e2e.repete@pidge.test' },
+        include: { perfisAluno: { orderBy: { anoLetivo: 'asc' } } },
+      });
+
+      expect(usuario.perfisAluno.map((p) => [p.anoLetivo, p.serie])).toEqual([
+        [2026, Serie.PRIMEIRO],
+        [2027, Serie.PRIMEIRO],
+      ]);
+    });
+
+    it('gestor que já existe é ignorado, sem trocar papel', async () => {
+      const csv = [
+        cabecalho,
+        `E2E Outro Nome,${EMAIL_ADMIN},ALUNO,ZZ8120,ZZU,PRIMEIRO,MANHA,${ANO}`,
+      ].join('\n');
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(csv), 'alunos.csv')
+        .expect(201);
+
+      expect(body).toMatchObject({ criados: 0, matriculados: 0, ignorados: 1 });
+
+      const admin = await amb.prisma.usuario.findFirstOrThrow({
+        where: { email: EMAIL_ADMIN },
+      });
+      expect(admin.papel).toBe(Papel.ADMIN);
     });
 
     it('reporta erro por linha e importa o resto', async () => {
@@ -555,7 +666,133 @@ describe('Usuários (e2e)', () => {
         .attach('arquivo', arquivo, 'alunos.xlsx')
         .expect(201);
 
-      expect(body).toEqual({ criados: 1, ignorados: 0, erros: [] });
+      expect(body).toEqual({
+        criados: 1,
+        matriculados: 0,
+        ignorados: 0,
+        erros: [],
+      });
+    });
+  });
+
+  describe('fila de entrega de credenciais', () => {
+    it('criar uma conta pela API não gera pendência: o SA já vê a senha', async () => {
+      const criacao = await request(amb.servidor)
+        .post(BASE)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({
+          nome: 'E2E Fila Direta',
+          email: 'e2e.fila.direta@pidge.test',
+          papel: Papel.ADMIN,
+        })
+        .expect(201);
+
+      expect(criacao.body.senhaProvisoria).toEqual(expect.any(String));
+      expect(
+        await amb.prisma.entregaPendente.count({
+          where: { usuarioId: criacao.body.usuario.id as string },
+        }),
+      ).toBe(0);
+    });
+
+    it('a importação gera pendência, e resetar-senha a fecha', async () => {
+      const csv = [
+        'nome,email,papel,matricula,curso,serie,turno,anoLetivo',
+        `E2E Fila Import,e2e.fila.import@pidge.test,ALUNO,ZZ8200,ZZU,PRIMEIRO,MANHA,${ANO}`,
+      ].join('\n');
+
+      await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(csv), 'alunos.csv')
+        .expect(201);
+
+      const usuario = await amb.prisma.usuario.findFirstOrThrow({
+        where: { email: 'e2e.fila.import@pidge.test' },
+      });
+
+      const fila = await request(amb.servidor)
+        .get(`${BASE}/entregas-pendentes`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .expect(200);
+
+      const pendencia = fila.body.dados.find(
+        (p: { usuario: { id: string } }) => p.usuario.id === usuario.id,
+      );
+      expect(pendencia).toBeDefined();
+      expect(pendencia.tipo).toBe('SENHA_PROVISORIA');
+      // A fila diz de quem é a pendência, nunca qual é a senha.
+      expect(Object.keys(pendencia)).toEqual([
+        'id',
+        'tipo',
+        'criadoEm',
+        'usuario',
+      ]);
+
+      const reset = await request(amb.servidor)
+        .post(`${BASE}/${usuario.id}/resetar-senha`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .expect(200);
+      expect(reset.body.senhaProvisoria).toEqual(expect.any(String));
+
+      const depois = await request(amb.servidor)
+        .get(`${BASE}/entregas-pendentes`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .expect(200);
+
+      expect(
+        depois.body.dados.filter(
+          (p: { usuario: { id: string } }) => p.usuario.id === usuario.id,
+        ),
+      ).toEqual([]);
+    });
+
+    it('esqueci a senha entra na fila, sem duplicar em pedidos repetidos', async () => {
+      const id = await criarUsuario(
+        amb.prisma,
+        'e2e.esqueci@pidge.test',
+        Papel.ADMIN,
+      );
+
+      for (let i = 0; i < 3; i += 1) {
+        await request(amb.servidor)
+          .post('/api/v1/auth/senha/esqueci')
+          .send({ email: 'e2e.esqueci@pidge.test' })
+          .expect(202);
+      }
+
+      const abertas = await amb.prisma.entregaPendente.count({
+        where: { usuarioId: id, entregueEm: null },
+      });
+      expect(abertas).toBe(1);
+    });
+
+    it('concluir marca como entregue sem gerar senha nova', async () => {
+      const id = await criarUsuario(
+        amb.prisma,
+        'e2e.concluir@pidge.test',
+        Papel.ADMIN,
+      );
+      const pendencia = await amb.prisma.entregaPendente.create({
+        data: { usuarioId: id, tipo: 'SENHA_PROVISORIA' },
+      });
+
+      await request(amb.servidor)
+        .post(`${BASE}/entregas-pendentes/${pendencia.id}/concluir`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .expect(204);
+
+      const registro = await amb.prisma.entregaPendente.findUniqueOrThrow({
+        where: { id: pendencia.id },
+      });
+      expect(registro.entregueEm).not.toBeNull();
+      expect(registro.entreguePorId).not.toBeNull();
+
+      // Concluir de novo não encontra nada aberto.
+      await request(amb.servidor)
+        .post(`${BASE}/entregas-pendentes/${pendencia.id}/concluir`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .expect(404);
     });
   });
 });

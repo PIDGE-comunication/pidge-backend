@@ -73,6 +73,54 @@ export class CursoDuplicado extends ErroDeDominio {
   }
 }
 
+/** 404 — ano letivo não cadastrado. */
+export class AnoLetivoNaoEncontrado extends ErroDeDominio {
+  constructor(
+    mensagem = 'Ano letivo não encontrado.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'ANO_LETIVO_NAO_ENCONTRADO',
+      mensagem,
+      CODIGOS_ADICIONAIS.ANO_LETIVO_NAO_ENCONTRADO,
+      detalhes,
+    );
+  }
+}
+
+/** 409 — ano letivo já cadastrado. */
+export class AnoLetivoDuplicado extends ErroDeDominio {
+  constructor(
+    mensagem = 'Este ano letivo já está cadastrado.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'ANO_LETIVO_DUPLICADO',
+      mensagem,
+      CODIGOS_ADICIONAIS.ANO_LETIVO_DUPLICADO,
+      detalhes,
+    );
+  }
+}
+
+/**
+ * 409 — nenhum ano letivo marcado como corrente.
+ * Bloqueia tudo que dependa de saber em que ano a escola está.
+ */
+export class AnoLetivoNaoConfigurado extends ErroDeDominio {
+  constructor(
+    mensagem = 'Nenhum ano letivo está definido como corrente. Configure em Anos letivos.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'ANO_LETIVO_NAO_CONFIGURADO',
+      mensagem,
+      CODIGOS_ADICIONAIS.ANO_LETIVO_NAO_CONFIGURADO,
+      detalhes,
+    );
+  }
+}
+
 /** 422 — arquivo de importação ilegível ou em formato não suportado (§5.2). */
 export class PlanilhaInvalida extends ErroDeDominio {
   constructor(

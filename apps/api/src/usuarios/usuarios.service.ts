@@ -8,7 +8,12 @@ import {
   CriarUsuarioDto,
 } from './dto/usuario.dto';
 import { ListarUsuariosDto } from './dto/listar-usuarios.dto';
-import { ItemDeAgendaAuditado, UsuarioDetalhado, UsuarioResumido } from './tipos';
+import {
+  EntregaPendenteDaFila,
+  ItemDeAgendaAuditado,
+  UsuarioDetalhado,
+  UsuarioResumido,
+} from './tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
 import { AuthService } from '../auth/auth.service';
 import { SenhaService } from '../auth/senha.service';
@@ -211,22 +216,81 @@ export class UsuariosService {
     return { usuario: await this.buscar(id), sessoesEncerradas };
   }
 
-  /** `POST /usuarios/:id/resetar-senha` (§5.2). */
-  async resetarSenha(id: string): Promise<{ senhaProvisoria: string }> {
+  /**
+   * `POST /usuarios/:id/resetar-senha` (§5.2).
+   *
+   * É também a forma de resolver a fila de entrega: o Super Admin lê a senha na
+   * resposta e entrega em mãos, então as pendências abertas dessa pessoa são
+   * dadas por cumpridas.
+   */
+  async resetarSenha(
+    id: string,
+    superAdminId?: string,
+  ): Promise<{ senhaProvisoria: string }> {
     await this.buscar(id);
 
     const senhaProvisoria = this.senhas.gerarSenhaProvisoria();
     const senhaHash = await this.senhas.gerarHash(senhaProvisoria);
 
-    await this.prisma.usuario.update({
-      where: { id },
-      data: { senhaHash, precisaTrocarSenha: true },
-    });
+    await this.prisma.$transaction([
+      this.prisma.usuario.update({
+        where: { id },
+        data: { senhaHash, precisaTrocarSenha: true },
+      }),
+      this.prisma.entregaPendente.updateMany({
+        where: { usuarioId: id, entregueEm: null },
+        data: {
+          entregueEm: this.relogio.agora(),
+          entreguePorId: superAdminId ?? null,
+        },
+      }),
+    ]);
 
     // Quem estava logado com a senha antiga cai.
     await this.auth.revogarSessoesDe(id);
 
     return { senhaProvisoria };
+  }
+
+  /** Fila de credenciais que o Super Admin precisa entregar em mãos. */
+  async listarEntregasPendentes(
+    paginacao: PaginacaoDto,
+  ): Promise<RespostaPaginada<EntregaPendenteDaFila>> {
+    const where = { entregueEm: null, usuario: { deletadoEm: null } };
+
+    const [dados, total] = await this.prisma.$transaction([
+      this.prisma.entregaPendente.findMany({
+        where,
+        select: {
+          id: true,
+          tipo: true,
+          criadoEm: true,
+          usuario: {
+            select: { id: true, nome: true, email: true, papel: true },
+          },
+        },
+        orderBy: { criadoEm: paginacao.ordem },
+        skip: paginacao.pular,
+        take: paginacao.limite,
+      }),
+      this.prisma.entregaPendente.count({ where }),
+    ]);
+
+    return paginar(dados, total, paginacao.page, paginacao.limite);
+  }
+
+  /** Marca como entregue sem gerar senha nova, para quem já resolveu por fora. */
+  async concluirEntrega(id: string, superAdminId: string): Promise<void> {
+    const { count } = await this.prisma.entregaPendente.updateMany({
+      where: { id, entregueEm: null },
+      data: { entregueEm: this.relogio.agora(), entreguePorId: superAdminId },
+    });
+
+    if (count === 0) {
+      throw new UsuarioNaoEncontrado(
+        'Pendência de entrega não encontrada ou já concluída.',
+      );
+    }
   }
 
   /** `PATCH /usuarios/:id/status`. Desativar derruba as sessões abertas. */

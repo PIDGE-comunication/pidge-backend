@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { AgendaModule } from './agenda/agenda.module';
+import { AnosLetivosModule } from './anos-letivos/anos-letivos.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
@@ -33,6 +34,8 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     AuthModule,
     UsuariosModule,
     CursosModule,
+    // Fora da lista da seção 9: veio da decisão sobre o item 2 da seção 10.
+    AnosLetivosModule,
     ComunicadosModule,
     ConflitosModule,
     AutorizacoesModule,

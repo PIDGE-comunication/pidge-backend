@@ -26,12 +26,14 @@ import {
 import { ImportacaoService, ResultadoDaImportacao } from './importacao.service';
 import { ListarUsuariosDto } from './dto/listar-usuarios.dto';
 import type {
+  EntregaPendenteDaFila,
   ItemDeAgendaAuditado,
   UsuarioDetalhado,
   UsuarioResumido,
 } from './tipos';
 import { UsuariosService } from './usuarios.service';
-import { Papeis } from '../auth/decorators';
+import { Papeis, UsuarioAtual } from '../auth/decorators';
+import type { UsuarioAutenticado } from '../auth/tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
 import { PlanilhaInvalida } from '../comum/erros/erros-adicionais';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
@@ -82,6 +84,28 @@ export class UsuariosController {
     return this.importacao.importar(arquivo.originalname, arquivo.buffer);
   }
 
+  /**
+   * Fila de credenciais a entregar em mãos. Também declarada antes de `:id`.
+   *
+   * Existe porque a escola não pode enviar e-mail pelo domínio do Centro Paula
+   * Souza — ver docs/pendencias-tecnicas.md, item 2.
+   */
+  @Get('entregas-pendentes')
+  async entregasPendentes(
+    @Query() paginacao: PaginacaoDto,
+  ): Promise<RespostaPaginada<EntregaPendenteDaFila>> {
+    return this.usuarios.listarEntregasPendentes(paginacao);
+  }
+
+  @Post('entregas-pendentes/:id/concluir')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async concluirEntrega(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
+  ): Promise<void> {
+    await this.usuarios.concluirEntrega(id, superAdmin.id);
+  }
+
   @Post()
   async criar(
     @Body() dto: CriarUsuarioDto,
@@ -116,8 +140,9 @@ export class UsuariosController {
   @HttpCode(HttpStatus.OK)
   async resetarSenha(
     @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
   ): Promise<{ senhaProvisoria: string }> {
-    return this.usuarios.resetarSenha(id);
+    return this.usuarios.resetarSenha(id, superAdmin.id);
   }
 
   @Patch(':id/status')

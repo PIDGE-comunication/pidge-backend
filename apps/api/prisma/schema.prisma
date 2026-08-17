@@ -89,6 +89,50 @@ enum StatusSolicitacao {
   @@map("status_solicitacao")
 }
 
+enum TipoDeCredencial {
+  SENHA_PROVISORIA
+  REDEFINICAO_DE_SENHA
+
+  @@map("tipo_de_credencial")
+}
+
+/// Ano letivo da escola. Existe porque a virada de ano é feita pela secretaria,
+/// não por quem tem acesso ao servidor — então o ano corrente é dado, e não
+/// configuração de ambiente. Exatamente um registro fica `corrente`; quem
+/// garante isso é o AnosLetivosService, em transação.
+model AnoLetivo {
+  ano          Int      @id
+  inicioEm     DateTime @map("inicio_em")
+  fimEm        DateTime @map("fim_em")
+  corrente     Boolean  @default(false)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  @@index([corrente])
+  @@map("ano_letivo")
+}
+
+/// Credencial que precisa chegar a alguém pelas mãos do Super Admin.
+///
+/// Guarda apenas de quem é a pendência, nunca a senha: o SA resolve gerando uma
+/// nova em `POST /usuarios/:id/resetar-senha` e lendo o valor na tela. Existe
+/// porque a escola é uma ETEC e não pode enviar e-mail pelo domínio do Centro
+/// Paula Souza — ver docs/pendencias-tecnicas.md, item 2.
+model EntregaPendente {
+  id            String           @id @default(uuid())
+  usuarioId     String           @map("usuario_id")
+  usuario       Usuario          @relation("credencialDe", fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo          TipoDeCredencial
+  criadoEm      DateTime         @default(now()) @map("criado_em")
+  entregueEm    DateTime?        @map("entregue_em")
+  entreguePorId String?          @map("entregue_por_id")
+  entreguePor   Usuario?         @relation("entregouCredencial", fields: [entreguePorId], references: [id])
+
+  @@index([entregueEm, criadoEm])
+  @@index([usuarioId])
+  @@map("entrega_pendente")
+}
+
 model Usuario {
   id                 String    @id @default(uuid())
   nome               String
@@ -116,6 +160,9 @@ model Usuario {
 
   sessoes             Sessao[]
   redefinicoesDeSenha RedefinicaoDeSenha[]
+
+  credenciaisPendentes EntregaPendente[] @relation("credencialDe")
+  credenciaisEntregues EntregaPendente[] @relation("entregouCredencial")
 
   @@index([papel, ativo])
   @@map("usuario")

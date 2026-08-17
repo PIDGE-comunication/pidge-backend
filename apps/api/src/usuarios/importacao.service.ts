@@ -36,9 +36,20 @@ export interface ErroDeLinha {
   motivo: string;
 }
 
-/** Resposta de `POST /usuarios/importar` (§5.2). */
+/**
+ * Resposta de `POST /usuarios/importar`.
+ *
+ * A §5.2 prevê `{ criados, ignorados, erros }`. `matriculados` foi acrescentado
+ * porque o histórico de matrícula precisa de uma forma de avançar de ano: sem
+ * ele, reimportar a escola em 2027 marcaria todos como ignorados e não criaria
+ * matrícula nenhuma. Ver docs/pendencias-tecnicas.md, item 4b.
+ */
 export interface ResultadoDaImportacao {
+  /** Contas novas. */
   criados: number;
+  /** Contas que já existiam e ganharam matrícula no ano informado. */
+  matriculados: number;
+  /** Nada a fazer: a conta existe e já tem matrícula naquele ano. */
   ignorados: number;
   erros: ErroDeLinha[];
 }
@@ -54,6 +65,29 @@ interface LinhaValidada {
   serie?: Serie;
   turno?: Turno;
 }
+
+/** Matrícula a criar para uma conta que já existe. */
+interface MatriculaNova {
+  linha: number;
+  usuarioId: string;
+  matricula: string;
+  anoLetivo: number;
+  cursoId: string;
+  serie: Serie;
+  turno: Turno;
+}
+
+/** `id: null` significa "conta que esta mesma importação vai criar". */
+interface ContaExistente {
+  id: string | null;
+  papel: Papel;
+}
+
+type Veredito =
+  | { tipo: 'criar-conta' }
+  | { tipo: 'criar-matricula'; matricula: MatriculaNova }
+  | { tipo: 'ignorar' }
+  | { tipo: 'erro'; motivo: string };
 
 @Injectable()
 export class ImportacaoService {
@@ -81,13 +115,79 @@ export class ImportacaoService {
    * Importa em lote.
    *
    * Não roda tudo numa transação só: a §5.2 pede erro por linha, o que
-   * pressupõe sucesso parcial. Linha que já existe conta como ignorada;
-   * linha malformada vira erro e as demais seguem.
+   * pressupõe sucesso parcial. Linha malformada vira erro e as demais seguem.
+   *
+   * Uma linha cai em um de quatro destinos: cria conta nova, cria matrícula para
+   * conta que já existe (a virada de ano), é ignorada por não haver nada a
+   * fazer, ou vira erro.
    */
   async importar(
     nomeDoArquivo: string,
     conteudo: Buffer,
   ): Promise<ResultadoDaImportacao> {
+    const linhas = await this.lerLinhas(nomeDoArquivo, conteudo);
+
+    const cursos = await this.cursosPorSigla();
+    const contas = await this.contasPorEmail();
+    const matriculasUsadas = await this.matriculasExistentes();
+    const anosMatriculados = await this.anosMatriculadosPorUsuario();
+
+    const erros: ErroDeLinha[] = [];
+    const contasNovas: LinhaValidada[] = [];
+    const matriculasNovas: MatriculaNova[] = [];
+    let ignorados = 0;
+
+    linhas.forEach((bruta, indice) => {
+      const linha = indice + PRIMEIRA_LINHA_DE_DADOS;
+
+      let validada: LinhaValidada;
+      try {
+        validada = this.validar(bruta, linha, cursos);
+      } catch (erro: unknown) {
+        erros.push({
+          linha,
+          motivo: erro instanceof Error ? erro.message : String(erro),
+        });
+        return;
+      }
+
+      const veredito = this.decidir(validada, {
+        contas,
+        matriculasUsadas,
+        anosMatriculados,
+      });
+
+      switch (veredito.tipo) {
+        case 'erro':
+          erros.push({ linha, motivo: veredito.motivo });
+          break;
+        case 'ignorar':
+          ignorados += 1;
+          break;
+        case 'criar-conta':
+          contasNovas.push(validada);
+          break;
+        case 'criar-matricula':
+          matriculasNovas.push(veredito.matricula);
+          break;
+      }
+    });
+
+    const criados = await this.criarContas(contasNovas, erros);
+    const matriculados = await this.criarMatriculas(matriculasNovas, erros);
+
+    return {
+      criados,
+      matriculados,
+      ignorados,
+      erros: erros.sort((a, b) => a.linha - b.linha),
+    };
+  }
+
+  private async lerLinhas(
+    nomeDoArquivo: string,
+    conteudo: Buffer,
+  ): Promise<LinhaBruta[]> {
     let linhas: LinhaBruta[];
 
     try {
@@ -104,60 +204,148 @@ export class ImportacaoService {
       throw new PlanilhaInvalida('A planilha não tem nenhuma linha de dados.');
     }
 
-    const erros: ErroDeLinha[] = [];
-    const validas: LinhaValidada[] = [];
-    let ignorados = 0;
-
-    const cursos = await this.cursosPorSigla();
-    const emails = await this.emailsExistentes();
-    const matriculas = await this.matriculasExistentes();
-
-    linhas.forEach((bruta, indice) => {
-      const linha = indice + PRIMEIRA_LINHA_DE_DADOS;
-
-      try {
-        const validada = this.validar(bruta, linha, cursos);
-
-        // Já existir não é erro: reimportar a mesma planilha é idempotente.
-        if (emails.has(validada.email)) {
-          ignorados += 1;
-          return;
-        }
-
-        if (validada.matricula !== undefined) {
-          const chave = this.chaveDaMatricula(
-            validada.matricula,
-            validada.anoLetivo ?? 0,
-          );
-
-          if (matriculas.has(chave)) {
-            erros.push({
-              linha,
-              motivo: `Matrícula ${validada.matricula} já está em uso no ano letivo de ${String(validada.anoLetivo)}.`,
-            });
-            return;
-          }
-
-          matriculas.add(chave);
-        }
-
-        // Registra já para pegar duplicidade dentro do próprio arquivo.
-        emails.add(validada.email);
-        validas.push(validada);
-      } catch (erro: unknown) {
-        erros.push({
-          linha,
-          motivo: erro instanceof Error ? erro.message : String(erro),
-        });
-      }
-    });
-
-    const criados = await this.criarEmLotes(validas, erros);
-
-    return { criados, ignorados, erros: erros.sort((a, b) => a.linha - b.linha) };
+    return linhas;
   }
 
-  private async criarEmLotes(
+  /**
+   * O que fazer com uma linha já validada.
+   *
+   * Os índices recebidos são mutados de propósito: é o que faz a duplicidade
+   * dentro do próprio arquivo ser detectada, não só contra o banco.
+   */
+  private decidir(
+    validada: LinhaValidada,
+    indices: {
+      contas: Map<string, ContaExistente>;
+      matriculasUsadas: Set<string>;
+      anosMatriculados: Map<string, Set<number>>;
+    },
+  ): Veredito {
+    const { contas, matriculasUsadas, anosMatriculados } = indices;
+    const conta = contas.get(validada.email);
+
+    // Conta nova.
+    if (conta === undefined) {
+      const conflito = this.conflitoDeMatricula(validada, matriculasUsadas);
+      if (conflito !== null) {
+        return { tipo: 'erro', motivo: conflito };
+      }
+
+      contas.set(validada.email, { id: null, papel: validada.papel });
+      this.reservarMatricula(validada, matriculasUsadas);
+
+      return { tipo: 'criar-conta' };
+    }
+
+    // Conta existente mas ainda sendo criada nesta mesma importação.
+    if (conta.id === null) {
+      return { tipo: 'ignorar' };
+    }
+
+    // O papel que decide é o da CONTA, não o da linha: uma planilha marcando
+    // ALUNO no e-mail de um gestor não pode matricular o gestor. O import nunca
+    // troca papel de conta existente.
+    if (conta.papel !== Papel.ALUNO) {
+      return { tipo: 'ignorar' };
+    }
+
+    if (
+      validada.papel !== Papel.ALUNO ||
+      validada.matricula === undefined ||
+      validada.anoLetivo === undefined ||
+      validada.cursoId === undefined ||
+      validada.serie === undefined ||
+      validada.turno === undefined
+    ) {
+      return { tipo: 'ignorar' };
+    }
+
+    // Aluno que já tem matrícula naquele ano: nada a fazer.
+    const anos = anosMatriculados.get(conta.id) ?? new Set<number>();
+    if (anos.has(validada.anoLetivo)) {
+      return { tipo: 'ignorar' };
+    }
+
+    const conflito = this.conflitoDeMatricula(validada, matriculasUsadas);
+    if (conflito !== null) {
+      return { tipo: 'erro', motivo: conflito };
+    }
+
+    anos.add(validada.anoLetivo);
+    anosMatriculados.set(conta.id, anos);
+    this.reservarMatricula(validada, matriculasUsadas);
+
+    return {
+      tipo: 'criar-matricula',
+      matricula: {
+        linha: validada.linha,
+        usuarioId: conta.id,
+        matricula: validada.matricula,
+        anoLetivo: validada.anoLetivo,
+        cursoId: validada.cursoId,
+        serie: validada.serie,
+        turno: validada.turno,
+      },
+    };
+  }
+
+  private conflitoDeMatricula(
+    validada: LinhaValidada,
+    usadas: Set<string>,
+  ): string | null {
+    if (validada.matricula === undefined || validada.anoLetivo === undefined) {
+      return null;
+    }
+
+    const chave = this.chaveDaMatricula(validada.matricula, validada.anoLetivo);
+
+    return usadas.has(chave)
+      ? `Matrícula ${validada.matricula} já está em uso no ano letivo de ${String(validada.anoLetivo)}.`
+      : null;
+  }
+
+  private reservarMatricula(
+    validada: LinhaValidada,
+    usadas: Set<string>,
+  ): void {
+    if (validada.matricula !== undefined && validada.anoLetivo !== undefined) {
+      usadas.add(
+        this.chaveDaMatricula(validada.matricula, validada.anoLetivo),
+      );
+    }
+  }
+
+  private async criarMatriculas(
+    novas: MatriculaNova[],
+    erros: ErroDeLinha[],
+  ): Promise<number> {
+    let matriculados = 0;
+
+    for (const nova of novas) {
+      try {
+        await this.prisma.perfilAluno.create({
+          data: {
+            usuarioId: nova.usuarioId,
+            matricula: nova.matricula,
+            anoLetivo: nova.anoLetivo,
+            cursoId: nova.cursoId,
+            serie: nova.serie,
+            turno: nova.turno,
+          },
+        });
+        matriculados += 1;
+      } catch (erro: unknown) {
+        erros.push({
+          linha: nova.linha,
+          motivo: `Falha ao matricular: ${erro instanceof Error ? erro.message : String(erro)}`,
+        });
+      }
+    }
+
+    return matriculados;
+  }
+
+  private async criarContas(
     validas: LinhaValidada[],
     erros: ErroDeLinha[],
   ): Promise<number> {
@@ -318,13 +506,35 @@ export class ImportacaoService {
     return new Map(cursos.map((curso) => [curso.sigla.toUpperCase(), curso.id]));
   }
 
-  private async emailsExistentes(): Promise<Set<string>> {
+  private async contasPorEmail(): Promise<Map<string, ContaExistente>> {
     const usuarios = await this.prisma.usuario.findMany({
       where: { deletadoEm: null },
-      select: { email: true },
+      select: { id: true, email: true, papel: true },
     });
 
-    return new Set(usuarios.map((usuario) => usuario.email.toLowerCase()));
+    return new Map(
+      usuarios.map((usuario) => [
+        usuario.email.toLowerCase(),
+        { id: usuario.id, papel: usuario.papel },
+      ]),
+    );
+  }
+
+  /** Em que anos letivos cada aluno já tem matrícula. */
+  private async anosMatriculadosPorUsuario(): Promise<Map<string, Set<number>>> {
+    const perfis = await this.prisma.perfilAluno.findMany({
+      select: { usuarioId: true, anoLetivo: true },
+    });
+
+    const porUsuario = new Map<string, Set<number>>();
+
+    for (const perfil of perfis) {
+      const anos = porUsuario.get(perfil.usuarioId) ?? new Set<number>();
+      anos.add(perfil.anoLetivo);
+      porUsuario.set(perfil.usuarioId, anos);
+    }
+
+    return porUsuario;
   }
 
   private async matriculasExistentes(): Promise<Set<string>> {

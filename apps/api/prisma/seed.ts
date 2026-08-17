@@ -210,6 +210,25 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
   },
 ];
 
+async function semearAnoLetivo(): Promise<void> {
+  await prisma.anoLetivo.upsert({
+    where: { ano: ANO_LETIVO },
+    update: { corrente: true },
+    create: {
+      ano: ANO_LETIVO,
+      inicioEm: new Date(`${ANO_LETIVO}-02-01T00:00:00-03:00`),
+      fimEm: new Date(`${ANO_LETIVO}-12-20T23:59:59-03:00`),
+      corrente: true,
+    },
+  });
+
+  // Garante que só um ano fica corrente, invariante do AnosLetivosService.
+  await prisma.anoLetivo.updateMany({
+    where: { ano: { not: ANO_LETIVO } },
+    data: { corrente: false },
+  });
+}
+
 async function semearCursos(): Promise<Map<string, string>> {
   const porSigla = new Map<string, string>();
 
@@ -361,12 +380,14 @@ async function semearComunicados(
 }
 
 async function main(): Promise<void> {
+  await semearAnoLetivo();
   const cursos = await semearCursos();
   const gestores = await semearGestores();
   const totalDeAlunos = await semearAlunos(cursos);
   const totalDeComunicados = await semearComunicados(gestores, cursos);
 
   console.log('Seed concluído:');
+  console.log(`  ano letivo:   ${ANO_LETIVO} (corrente)`);
   console.log(`  cursos:       ${cursos.size}`);
   console.log(`  gestores:     ${gestores.size} (senha ${SENHA_GESTORES})`);
   console.log(`  alunos:       ${totalDeAlunos} (senha ${SENHA_ALUNOS})`);

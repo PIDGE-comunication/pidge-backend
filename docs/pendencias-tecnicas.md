@@ -86,12 +86,17 @@ do SHA-256 em `redefinicao_senha`, validade configurável por
    `/resetar-senha` e da importação em lote. A única implementação hoje é
    `EntregadorPorLog`. Trocar para e-mail é trocar o `useClass` do
    `EntregaModule`; nenhum service que injeta o token muda.
-2. Um `EntregadorPorFilaDoSuperAdmin`: registra a credencial pendente de entrega
-   em vez de enviá-la. O SA vê a fila no painel, resolve com
-   `POST /usuarios/:id/resetar-senha`, lê a senha na tela e entrega em mãos.
-   **Nenhuma senha em texto no banco** — a pendência guarda apenas de quem é.
-3. A rota de listagem dessa fila para o SA.
-4. `POST /auth/senha/esqueci` passa a alimentar a mesma fila.
+2. ~~Um entregador por fila~~, ~~a rota de listagem~~ e ~~`esqueci` alimentando a
+   fila~~ — **feitos.** `EntregadorPorFila` grava em `entrega_pendente` apenas de
+   quem é a pendência e de que tipo; **nenhuma senha nem token em texto no
+   banco**. `GET /usuarios/entregas-pendentes` lista, e
+   `POST /usuarios/:id/resetar-senha` fecha as pendências da pessoa ao gerar a
+   credencial nova que o SA lê na tela. Há também
+   `POST /usuarios/entregas-pendentes/:id/concluir` para quem resolveu por fora.
+   Pedidos repetidos de "esqueci minha senha" não duplicam a linha.
+
+   `POST /usuarios` **não** gera pendência: ali o SA já recebe a senha na
+   resposta. Quem gera é a importação em lote, onde ele não vê senha nenhuma.
 
 **Se um dia o CPS liberar o envio:** entra um `EntregadorPorMicrosoftGraph` e
 troca-se o `useClass` do `EntregaModule`. Fica pendente então o template do
@@ -120,30 +125,37 @@ prevê nenhuma. Se você quiser essa tela, é escopo novo.
 
 ## 4. Regra de "ano letivo corrente"
 
-**Status:** decidido — **tabela gerenciada pelo Super Admin**. A implementar
-antes da tarefa 4.
+**Status:** resolvido. Tabela `ano_letivo` e módulo `anos-letivos` implementados.
 
 Nem ano do calendário nem variável de ambiente: o ano corrente vira registro no
 banco, editável no painel. O motivo é operacional — a aplicação roda no servidor
 da escola e quem vira o ano em janeiro é a secretaria, não alguém com acesso de
 sysadmin para editar `.env` e reiniciar a API.
 
-**Forma prevista.** Uma tabela pequena — ano, início, fim e qual é o corrente —
-com leitura para qualquer autenticado e escrita restrita ao SA. Exatamente um
-ano pode estar corrente por vez.
+**Como ficou.** `ano_letivo` guarda ano, início, fim e `corrente`. Leitura aberta
+a qualquer autenticado (`GET /anos-letivos`, `GET /anos-letivos/corrente`),
+escrita restrita ao SA, e a virada em
+`POST /anos-letivos/:ano/tornar-corrente`. Quem consome é
+`AnosLetivosService.anoCorrente()`.
 
-Onde isso já apareceu: `GET /auth/eu` devolve **a matrícula de maior `anoLetivo`**
-do aluno, em vez de "a do ano corrente", justamente para não inventar a regra.
-Revisar quando a tabela existir.
+**Invariante frágil.** "Exatamente um corrente" é garantido pelo
+`AnosLetivosService`, em transação, **não pelo banco**: o Postgres precisaria de
+um índice único parcial (`WHERE corrente = true`), que o Prisma não sabe
+declarar, e escrevê-lo à mão na migration causaria drift a cada `migrate dev`.
+Consequência: este service é o único escritor autorizado da coluna `corrente`.
+Se um dia outro caminho gravar ali, o invariante cai sem aviso.
 
-**Quando entra.** Antes da tarefa 4 (`segmentacao.service`), que é onde a
-resposta muda o resultado das consultas de público-alvo.
+**Ainda em aberto:** `GET /auth/eu` continua devolvendo a matrícula de **maior
+`anoLetivo`** do aluno, não a do ano corrente. É de propósito — é dado de
+exibição, e acoplar o login ao ano corrente criaria uma falha em cascata se
+ninguém tiver configurado o ano. A `segmentacao.service` (tarefa 4) é que deve
+usar `anoCorrente()`.
 
 ---
 
 ## 4b. Virada de ano letivo: criar as matrículas do ano seguinte
 
-**Status:** buraco identificado. Decidido resolver **pela importação**.
+**Status:** resolvido pela importação.
 
 O modelo de histórico de matrícula suporta repetência — verificado contra o
 banco: o mesmo aluno com `(2026, PRIMEIRO)`, `(2027, PRIMEIRO)` e
@@ -159,14 +171,25 @@ E a repetência é o que impede automatizar: não se pode somar 1 na série de t
 mundo, porque parte dos alunos fica onde está. A decisão de quem sobe e quem
 repete vem da escola, aluno a aluno — ou seja, de uma planilha.
 
-**O que fazer.** A importação passa a reconhecer o caso "usuário existe, mas não
-tem matrícula naquele `anoLetivo`" e cria a matrícula. O resultado ganha um
-contador: `criados` (conta nova), `matriculados` (matrícula nova em conta que já
-existia) e `ignorados` (nada a fazer). Mesmo arquivo, mesma tela, mesmo botão que
-a §5.2 chama de "é como a escola inteira entra no sistema".
+**Como ficou.** A importação reconhece "usuário existe, mas não tem matrícula
+naquele `anoLetivo`" e cria a matrícula. Mesmo arquivo, mesma tela, mesmo botão
+que a §5.2 chama de "é como a escola inteira entra no sistema". Cada linha cai em
+um de quatro destinos:
 
-Isso muda o formato de resposta documentado na §5.2, que hoje só prevê
-`{ criados, ignorados, erros }`.
+| Destino | Quando |
+|---|---|
+| `criados` | e-mail não existe → conta nova, com senha provisória |
+| `matriculados` | conta existe, é de aluno, e não tem matrícula naquele ano |
+| `ignorados` | conta existe e já tem matrícula no ano, ou a conta não é de aluno |
+| `erros` | linha malformada, curso inexistente, matrícula em uso por outro |
+
+**Isso muda o formato de resposta documentado na §5.2**, que só prevê
+`{ criados, ignorados, erros }`. Precisa ser refletido na especificação.
+
+**Regra que vale registrar:** quem decide se pode matricular é o papel da
+**conta**, não o da linha da planilha. Uma planilha marcando `ALUNO` no e-mail de
+um gestor é ignorada, não matricula o gestor. A importação nunca troca o papel de
+conta existente.
 
 ---
 
@@ -212,6 +235,12 @@ tabela original para ela continuar auditável:
 | `CURSO_DUPLICADO` | 409 | nome ou sigla repetidos; `detalhes.campo` diz qual |
 | `CURSO_COM_ALUNOS` | 409 | `DELETE /cursos/:id` com matrículas vinculadas |
 | `PLANILHA_INVALIDA` | 422 | arquivo de importação ilegível ou em formato não aceito |
+| `ANO_LETIVO_NAO_ENCONTRADO` | 404 | ano letivo não cadastrado |
+| `ANO_LETIVO_DUPLICADO` | 409 | ano letivo já cadastrado |
+| `ANO_LETIVO_NAO_CONFIGURADO` | 409 | nenhum ano marcado como corrente |
+
+Nota: `POST /anos-letivos` com janela invertida reusa `JANELA_INVALIDA`, que **é**
+da tabela 4.1 — não foi preciso código novo para esse caso.
 
 **Decisão necessária:** aprovar, renomear ou incorporar à tabela 4.1 da
 especificação. São o contrato de erro com o frontend, então quanto antes melhor.

@@ -3,6 +3,7 @@ import {
   Papel,
   Serie,
   StatusItemAgenda,
+  TipoDeCredencial,
   Turno,
 } from '@prisma/client';
 
@@ -42,6 +43,22 @@ export interface UsuarioResumido extends UsuarioBase {
 /** `GET /usuarios/:id`: histórico completo, da matrícula mais nova para a mais velha. */
 export interface UsuarioDetalhado extends UsuarioBase {
   perfisAluno: MatriculaDoAluno[];
+}
+
+/**
+ * Item da fila de credenciais a entregar em mãos.
+ * Nunca carrega a senha: só quem precisa receber e desde quando.
+ */
+export interface EntregaPendenteDaFila {
+  id: string;
+  tipo: TipoDeCredencial;
+  criadoEm: Date;
+  usuario: {
+    id: string;
+    nome: string;
+    email: string;
+    papel: Papel;
+  };
 }
 
 /** Item de `GET /usuarios/:id/agenda`, a visão de auditoria do Super Admin. */

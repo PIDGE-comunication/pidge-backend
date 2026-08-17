@@ -39,6 +39,9 @@ export const CODIGOS_ADICIONAIS = {
   CURSO_DUPLICADO: HttpStatus.CONFLICT,
   CURSO_COM_ALUNOS: HttpStatus.CONFLICT,
   PLANILHA_INVALIDA: HttpStatus.UNPROCESSABLE_ENTITY,
+  ANO_LETIVO_NAO_ENCONTRADO: HttpStatus.NOT_FOUND,
+  ANO_LETIVO_DUPLICADO: HttpStatus.CONFLICT,
+  ANO_LETIVO_NAO_CONFIGURADO: HttpStatus.CONFLICT,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoAdicional = keyof typeof CODIGOS_ADICIONAIS;
