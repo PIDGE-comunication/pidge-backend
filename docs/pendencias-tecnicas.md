@@ -45,20 +45,37 @@ recurso com dono. Não deixe passar da tarefa 5.
 
 ## 2. Entrega do token de redefinição de senha (§10, item 3)
 
-**Status:** decisão de produto em aberto.
+**Status:** decidido — **e-mail transacional**. Implementar junto com a tarefa 3.
 
-O que já existe: geração do token, persistência apenas do hash SHA-256 em
-`redefinicao_senha`, validade configurável, uso único, e a validação em
-`POST /auth/senha/redefinir`.
+**Decisão.** A escola emite e-mail institucional para **todos**, alunos
+inclusive. Isso descarta a alternativa da fila do Super Admin que a §10 sugeria:
+ela existia para o caso de os alunos não terem e-mail, que não é o caso aqui.
+`POST /auth/senha/esqueci` envia o link de redefinição por e-mail.
 
-O que não existe: a entrega. Hoje o token vai para o log da aplicação — serve
-para desenvolvimento e **não serve para produção**.
+**O que já existe.** Geração do token (384 bits aleatórios), persistência apenas
+do SHA-256 em `redefinicao_senha`, validade configurável por
+`REDEFINICAO_SENHA_EXPIRACAO_MINUTOS`, uso único, e a validação completa em
+`POST /auth/senha/redefinir`. O token em claro nunca toca o banco.
 
-As duas saídas que a §10 aponta estão descritas na conversa da tarefa 2. A
-escolha depende de a escola emitir ou não e-mail institucional para os alunos.
+**O que falta.**
 
-**Enquanto não for decidido:** não publique. `POST /auth/senha/esqueci` responde
-202 e não entrega nada a ninguém.
+1. Um `EntregadorDeToken` injetável, para o `AuthService` não saber como o token
+   viaja. Duas implementações previstas: e-mail (produção) e log (desenvolvimento
+   e testes), escolhidas por ambiente.
+2. Cliente de envio — provedor transacional (Resend, SendGrid, SES) ou o SMTP da
+   própria escola.
+3. Template do e-mail, com o link apontando para
+   `/(auth)/redefinir-senha/[token]`, rota que a §8 já prevê no front.
+4. Tratamento de falha de envio. O 202 não pode virar mentira quando o provedor
+   estiver fora do ar: registrar o erro e permitir reenvio.
+5. Configuração de domínio remetente com SPF e DKIM, senão o e-mail cai em spam.
+   Depende de quem administra o DNS da escola.
+
+**Ainda não definido:** qual provedor ou SMTP usar. É a única entrada que falta
+para implementar.
+
+**Enquanto não estiver pronto:** não publique. Hoje o token vai para o log da
+aplicação, o que significa que quem lê o log assume qualquer conta.
 
 ---
 
