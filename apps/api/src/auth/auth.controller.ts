@@ -71,6 +71,11 @@ export class AuthController {
     return { accessToken: resultado.accessToken };
   }
 
+  /**
+   * Liberada para quem está com a senha provisória: sem isso o usuário fica
+   * preso na tela de troca, sem conseguir nem sair da conta.
+   */
+  @PermiteSenhaPendente()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
@@ -84,15 +89,17 @@ export class AuthController {
     );
   }
 
+  /**
+   * Liberada para quem está com a senha provisória: é a rota que o layout do
+   * Next usa para descobrir o papel e montar a própria tela de troca.
+   */
+  @PermiteSenhaPendente()
   @Get('eu')
   async eu(@UsuarioAtual() usuario: UsuarioAutenticado): Promise<RespostaDeEu> {
     return this.auth.eu(usuario.id);
   }
 
-  /**
-   * Única rota liberada para quem está com a troca de senha pendente
-   * (tabela 4.1). Ao trocar, todas as sessões abertas caem.
-   */
+  /** Ao trocar a senha, todas as sessões abertas do usuário caem. */
   @PermiteSenhaPendente()
   @Post('trocar-senha')
   @HttpCode(HttpStatus.NO_CONTENT)

@@ -153,10 +153,7 @@ export class AuthService {
       this.logger.warn(
         `Refresh token reutilizado (usuário ${sessao.usuarioId}). Revogando todas as sessões.`,
       );
-      await this.prisma.sessao.updateMany({
-        where: { usuarioId: sessao.usuarioId, revogadaEm: null },
-        data: { revogadaEm: agora },
-      });
+      await this.revogarSessoes(sessao.usuarioId, agora);
       throw new CredenciaisInvalidas('Sessão ausente ou expirada.');
     }
 
@@ -212,6 +209,43 @@ export class AuthService {
     });
   }
 
+  /**
+   * Derruba todas as sessões abertas de um usuário e devolve quantas caíram.
+   *
+   * É o que `PATCH /usuarios/:id/credenciais` (§5.2) precisa para cumprir o
+   * "invalida sessões ativas", e o que `POST /usuarios/:id/resetar-senha` deve
+   * chamar. Ambas as rotas são da tarefa 3; aqui fica só a capacidade.
+   */
+  async revogarSessoesDe(usuarioId: string): Promise<number> {
+    const { count } = await this.revogarSessoes(usuarioId);
+    return count;
+  }
+
+  /** Quantas sessões o usuário tem abertas agora. */
+  async contarSessoesAtivas(usuarioId: string): Promise<number> {
+    return this.prisma.sessao.count({
+      where: {
+        usuarioId,
+        revogadaEm: null,
+        expiraEm: { gt: this.relogio.agora() },
+      },
+    });
+  }
+
+  /**
+   * Devolve a operação de revogação sem executá-la, para poder ser tanto
+   * aguardada direto quanto composta dentro de um `$transaction`.
+   */
+  private revogarSessoes(
+    usuarioId: string,
+    agora: Date = this.relogio.agora(),
+  ): Prisma.PrismaPromise<Prisma.BatchPayload> {
+    return this.prisma.sessao.updateMany({
+      where: { usuarioId, revogadaEm: null },
+      data: { revogadaEm: agora },
+    });
+  }
+
   async eu(usuarioId: string): Promise<RespostaDeEu> {
     const usuario = await this.prisma.usuario.findFirstOrThrow({
       where: { id: usuarioId, deletadoEm: null },
@@ -245,10 +279,7 @@ export class AuthService {
         where: { id: usuarioId },
         data: { senhaHash, precisaTrocarSenha: false },
       }),
-      this.prisma.sessao.updateMany({
-        where: { usuarioId, revogadaEm: null },
-        data: { revogadaEm: this.relogio.agora() },
-      }),
+      this.revogarSessoes(usuarioId),
     ]);
   }
 
@@ -316,10 +347,7 @@ export class AuthService {
         data: { usadoEm: agora },
       }),
       // Trocar a senha invalida tudo que estava aberto.
-      this.prisma.sessao.updateMany({
-        where: { usuarioId: registro.usuarioId, revogadaEm: null },
-        data: { revogadaEm: agora },
-      }),
+      this.revogarSessoes(registro.usuarioId, agora),
     ]);
   }
 

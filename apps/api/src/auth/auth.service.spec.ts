@@ -44,6 +44,7 @@ interface Mocks {
       findUnique: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
+      count: jest.Mock;
     };
     redefinicaoDeSenha: {
       create: jest.Mock;
@@ -72,7 +73,8 @@ function montar(): Mocks {
       create: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
-      updateMany: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      count: jest.fn().mockResolvedValue(0),
     },
     redefinicaoDeSenha: {
       create: jest.fn(),
@@ -300,6 +302,35 @@ describe('AuthService.logout', () => {
 
     await expect(servico.logout(undefined)).resolves.toBeUndefined();
     expect(prisma.sessao.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.revogarSessoesDe', () => {
+  it('derruba todas as sessões abertas e devolve quantas caíram', async () => {
+    const { servico, prisma } = montar();
+    prisma.sessao.updateMany.mockResolvedValue({ count: 3 });
+
+    await expect(servico.revogarSessoesDe(USUARIO.id)).resolves.toBe(3);
+
+    expect(prisma.sessao.updateMany).toHaveBeenCalledWith({
+      where: { usuarioId: USUARIO.id, revogadaEm: null },
+      data: { revogadaEm: AGORA },
+    });
+  });
+
+  it('conta apenas sessões abertas e ainda dentro da validade', async () => {
+    const { servico, prisma } = montar();
+    prisma.sessao.count.mockResolvedValue(2);
+
+    await expect(servico.contarSessoesAtivas(USUARIO.id)).resolves.toBe(2);
+
+    expect(prisma.sessao.count).toHaveBeenCalledWith({
+      where: {
+        usuarioId: USUARIO.id,
+        revogadaEm: null,
+        expiraEm: { gt: AGORA },
+      },
+    });
   });
 });
 

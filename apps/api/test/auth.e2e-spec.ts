@@ -226,15 +226,15 @@ describe('Auth (e2e)', () => {
       });
     });
 
-    it('bloqueia quem está com troca de senha pendente', async () => {
+    it('continua acessível a quem está com senha provisória', async () => {
       const { accessToken } = await autenticar(EMAIL_PENDENTE);
 
       const { body } = await request(servidor)
         .get(`${BASE}/eu`)
         .set('Authorization', `Bearer ${accessToken}`)
-        .expect(403);
+        .expect(200);
 
-      expect(body).toMatchObject({ codigo: 'TROCA_DE_SENHA_OBRIGATORIA' });
+      expect(body.usuario.precisaTrocarSenha).toBe(true);
     });
   });
 
@@ -292,6 +292,16 @@ describe('Auth (e2e)', () => {
         .post(`${BASE}/refresh`)
         .set('Cookie', refresh)
         .expect(401);
+    });
+
+    it('funciona para quem está com senha provisória', async () => {
+      const { accessToken, refresh } = await autenticar(EMAIL_PENDENTE);
+
+      await request(servidor)
+        .post(`${BASE}/logout`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .set('Cookie', refresh)
+        .expect(204);
     });
   });
 

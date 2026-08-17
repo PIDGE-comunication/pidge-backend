@@ -48,6 +48,10 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
 
     // Cascata de guards da seção 4, nesta ordem: autentica, checa se a troca
     // de senha está pendente e só então confere o papel.
+    //
+    // Falta o PolicyGuard (posse/escopo por recurso), que entra depois do
+    // PapeisGuard quando existir o primeiro recurso com dono, na tarefa 4.
+    // Ver docs/pendencias-tecnicas.md, item 1.
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
     { provide: APP_GUARD, useExisting: TrocaDeSenhaGuard },
     { provide: APP_GUARD, useExisting: PapeisGuard },

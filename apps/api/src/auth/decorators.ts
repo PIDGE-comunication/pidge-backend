@@ -22,7 +22,11 @@ export const Papeis = (...papeis: Papel[]): MethodDecorator & ClassDecorator =>
 
 /**
  * Libera a rota para quem está com `precisaTrocarSenha = true`.
- * Pela tabela 4.1, só a própria rota de troca de senha se qualifica.
+ *
+ * A tabela 4.1 diz "em rota que não seja a de troca". Ao pé da letra isso
+ * prenderia o usuário: sem `/auth/eu` o layout não sabe montar a tela, e sem
+ * `/auth/logout` ele não consegue nem sair da conta. Por decisão de projeto as
+ * três rotas são liberadas; todo o resto continua bloqueado.
  */
 export const PermiteSenhaPendente = (): MethodDecorator & ClassDecorator =>
   SetMetadata(CHAVE_SENHA_PENDENTE, true);
