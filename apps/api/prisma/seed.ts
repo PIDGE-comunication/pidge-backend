@@ -23,7 +23,8 @@ const prisma = new PrismaClient();
 const SENHA_GESTORES = 'Pidge@2026';
 const SENHA_ALUNOS = 'Aluno@2026';
 
-const ANO_DA_MATRICULA = 2026;
+/** Ano letivo de todas as matrículas e comunicados do seed. */
+const ANO_LETIVO = 2026;
 
 // --- cursos ------------------------------------------------------------------
 const CURSOS = [
@@ -263,7 +264,7 @@ async function semearAlunos(cursos: Map<string, string>): Promise<number> {
     }
 
     const sequencial = String(indice + 1).padStart(3, '0');
-    const matricula = `${ANO_DA_MATRICULA}${sequencial}`;
+    const matricula = `${ANO_LETIVO}${sequencial}`;
     const email = `${matricula}@aluno.pidge.local`;
     const nome = `${PRIMEIROS_NOMES[indice % PRIMEIROS_NOMES.length]} ${
       SOBRENOMES[indice % SOBRENOMES.length]
@@ -285,10 +286,21 @@ async function semearAlunos(cursos: Map<string, string>): Promise<number> {
       },
     });
 
+    // A chave é (usuário, ano letivo): na virada de ano o aluno ganha uma
+    // matrícula nova em vez de ter esta sobrescrita.
     await prisma.perfilAluno.upsert({
-      where: { usuarioId: usuario.id },
-      update: { cursoId, serie, turno },
-      create: { usuarioId: usuario.id, matricula, cursoId, serie, turno },
+      where: {
+        usuarioId_anoLetivo: { usuarioId: usuario.id, anoLetivo: ANO_LETIVO },
+      },
+      update: { matricula, cursoId, serie, turno },
+      create: {
+        usuarioId: usuario.id,
+        matricula,
+        anoLetivo: ANO_LETIVO,
+        cursoId,
+        serie,
+        turno,
+      },
     });
   }
 
@@ -311,6 +323,7 @@ async function semearComunicados(
       autorId,
       nivel: comunicado.nivel,
       status: StatusComunicado.PUBLICADO,
+      anoLetivo: ANO_LETIVO,
       inicioExibicao: comunicado.inicioExibicao,
       fimExibicao: comunicado.fimExibicao,
       inicioEvento: comunicado.inicioEvento,

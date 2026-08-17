@@ -1,6 +1,15 @@
 // Pidge — schema de domínio.
-// Transcrição da seção 3 da especificação (docs/pidge-especificacao-api.md).
+// Base: seção 3 da especificação (docs/pidge-especificacao-api.md).
 // Os nomes físicos em snake_case seguem o SQL da seção 6.2 da especificação.
+//
+// Divergências da seção 3, todas aprovadas antes da primeira migration:
+//  1. Ano letivo (§10, item 2): PerfilAluno passa a ter uma linha por ano.
+//  2. Anexo.comunicadoId é nulável, para permitir o upload órfão da §5.5.
+//  3. solicitante, revisor e resolvidoPor viraram relações reais com Usuario.
+//     SolicitacaoAutorizacao perdeu o @unique, preservando o histórico de
+//     solicitações canceladas e recusadas descrito na §5.6.
+//  4. Sessao e RedefinicaoDeSenha: sem elas, /auth/logout não revoga nada e
+//     /auth/senha/redefinir não tem onde validar o token.
 
 generator client {
   provider = "prisma-client-js"
@@ -93,27 +102,43 @@ model Usuario {
   atualizadoEm       DateTime  @updatedAt @map("atualizado_em")
   deletadoEm         DateTime? @map("deletado_em") // soft delete
 
-  perfilAluno  PerfilAluno?
+  // Uma matrícula por ano letivo: ver PerfilAluno.
+  perfisAluno PerfilAluno[]
+
   comunicados  Comunicado[]   @relation("autor")
   itensAgenda  ItemAgenda[]
   notificacoes Notificacao[]
   logs         LogAuditoria[] @relation("ator")
 
+  solicitacoesFeitas    SolicitacaoAutorizacao[] @relation("solicitante")
+  solicitacoesRevisadas SolicitacaoAutorizacao[] @relation("revisor")
+  conflitosResolvidos   Conflito[]
+
+  sessoes             Sessao[]
+  redefinicoesDeSenha RedefinicaoDeSenha[]
+
   @@index([papel, ativo])
   @@map("usuario")
 }
 
+/// Matrícula do aluno em um ano letivo. Uma linha por aluno por ano: na virada,
+/// o aluno ganha uma linha nova em vez de ter a série sobrescrita. É isso que
+/// mantém correto o público-alvo de comunicados antigos e faz o formando parar
+/// de casar com segmentos sozinho, sem precisar de desativação manual.
 model PerfilAluno {
   id        String  @id @default(uuid())
-  usuarioId String  @unique @map("usuario_id")
+  usuarioId String  @map("usuario_id")
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  matricula String  @unique
+  matricula String
+  anoLetivo Int     @map("ano_letivo")
   cursoId   String  @map("curso_id")
   curso     Curso   @relation(fields: [cursoId], references: [id])
   serie     Serie
   turno     Turno
 
-  @@index([cursoId, serie, turno])
+  @@unique([usuarioId, anoLetivo])
+  @@unique([matricula, anoLetivo])
+  @@index([anoLetivo, cursoId, serie, turno])
   @@map("perfil_aluno")
 }
 
@@ -129,13 +154,14 @@ model Curso {
 }
 
 model Comunicado {
-  id      String           @id @default(uuid())
-  titulo  String
-  corpo   String // markdown / rich text serializado
-  autorId String           @map("autor_id")
-  autor   Usuario          @relation("autor", fields: [autorId], references: [id])
-  nivel   NivelObrig
-  status  StatusComunicado @default(RASCUNHO)
+  id        String           @id @default(uuid())
+  titulo    String
+  corpo     String // markdown / rich text serializado
+  autorId   String           @map("autor_id")
+  autor     Usuario          @relation("autor", fields: [autorId], references: [id])
+  nivel     NivelObrig
+  status    StatusComunicado @default(RASCUNHO)
+  anoLetivo Int              @map("ano_letivo")
 
   inicioExibicao DateTime  @map("inicio_exibicao")
   fimExibicao    DateTime  @map("fim_exibicao")
@@ -148,15 +174,16 @@ model Comunicado {
   atualizadoEm DateTime  @updatedAt @map("atualizado_em")
   deletadoEm   DateTime? @map("deletado_em")
 
-  segmentos   SegmentoAlvo[]
-  anexos      Anexo[]
-  itensAgenda ItemAgenda[]
-  solicitacao SolicitacaoAutorizacao?
-  conflitosA  Conflito[]              @relation("comunicadoA")
-  conflitosB  Conflito[]              @relation("comunicadoB")
+  segmentos    SegmentoAlvo[]
+  anexos       Anexo[]
+  itensAgenda  ItemAgenda[]
+  solicitacoes SolicitacaoAutorizacao[]
+  conflitosA   Conflito[]               @relation("comunicadoA")
+  conflitosB   Conflito[]               @relation("comunicadoB")
 
   @@index([status, inicioExibicao, fimExibicao])
   @@index([inicioEvento, fimEvento])
+  @@index([anoLetivo, status])
   @@map("comunicado")
 }
 
@@ -174,15 +201,18 @@ model SegmentoAlvo {
 }
 
 model Anexo {
-  id           String     @id @default(uuid())
-  comunicadoId String     @map("comunicado_id")
-  comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  id           String      @id @default(uuid())
+  // Nulável: o upload existe antes de ser vinculado a um comunicado (§5.5),
+  // e DELETE /uploads/:id precisa poder remover anexo órfão.
+  comunicadoId String?     @map("comunicado_id")
+  comunicado   Comunicado? @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
   url          String
-  nomeArquivo  String     @map("nome_arquivo")
-  mimeType     String     @map("mime_type")
-  tamanhoBytes Int        @map("tamanho_bytes")
-  ordem        Int        @default(0)
+  nomeArquivo  String      @map("nome_arquivo")
+  mimeType     String      @map("mime_type")
+  tamanhoBytes Int         @map("tamanho_bytes")
+  ordem        Int         @default(0)
 
+  @@index([comunicadoId])
   @@map("anexo")
 }
 
@@ -206,16 +236,19 @@ model ItemAgenda {
 
 model SolicitacaoAutorizacao {
   id            String            @id @default(uuid())
-  comunicadoId  String            @unique @map("comunicado_id")
+  comunicadoId  String            @map("comunicado_id")
   comunicado    Comunicado        @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
   solicitanteId String            @map("solicitante_id")
+  solicitante   Usuario           @relation("solicitante", fields: [solicitanteId], references: [id])
   status        StatusSolicitacao @default(PENDENTE)
   revisorId     String?           @map("revisor_id")
+  revisor       Usuario?          @relation("revisor", fields: [revisorId], references: [id])
   parecer       String? // obrigatório quando RECUSADA
   solicitadoEm  DateTime          @default(now()) @map("solicitado_em")
   revisadoEm    DateTime?         @map("revisado_em")
 
   @@index([status, solicitadoEm])
+  @@index([comunicadoId, solicitadoEm])
   @@map("solicitacao_autorizacao")
 }
 
@@ -229,7 +262,8 @@ model Conflito {
   alunosAfetados Int            @map("alunos_afetados")
   detectadoEm    DateTime       @default(now()) @map("detectado_em")
   resolvidoEm    DateTime?      @map("resolvido_em")
-  resolvidoPor   String?        @map("resolvido_por")
+  resolvidoPorId String?        @map("resolvido_por")
+  resolvidoPor   Usuario?       @relation(fields: [resolvidoPorId], references: [id])
   observacao     String?
 
   @@unique([comunicadoAId, comunicadoBId])
@@ -267,4 +301,36 @@ model LogAuditoria {
   @@index([entidade, entidadeId])
   @@index([criadoEm])
   @@map("log_auditoria")
+}
+
+/// Refresh token ativo. A especificação chama isso de "sessão" na §5.2
+/// ("invalida sessões ativas"). Guarda o hash, nunca o token em claro.
+model Sessao {
+  id         String    @id @default(uuid())
+  usuarioId  String    @map("usuario_id")
+  usuario    Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  expiraEm   DateTime  @map("expira_em")
+  revogadaEm DateTime? @map("revogada_em")
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  criadoEm   DateTime  @default(now()) @map("criado_em")
+
+  @@index([usuarioId, revogadaEm])
+  @@index([expiraEm])
+  @@map("sessao")
+}
+
+/// Token de POST /auth/senha/redefinir. Também guarda apenas o hash.
+model RedefinicaoDeSenha {
+  id        String    @id @default(uuid())
+  usuarioId String    @map("usuario_id")
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiraEm  DateTime  @map("expira_em")
+  usadoEm   DateTime? @map("usado_em")
+  criadoEm  DateTime  @default(now()) @map("criado_em")
+
+  @@index([usuarioId])
+  @@map("redefinicao_senha")
 }
