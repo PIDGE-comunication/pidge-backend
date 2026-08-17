@@ -1,0 +1,97 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { Papel } from '@prisma/client';
+
+import { ComunicadosService } from './comunicados.service';
+import {
+  AtualizarComunicadoDto,
+  CriarComunicadoDto,
+} from './dto/comunicado.dto';
+import { ListarComunicadosDto } from './dto/listar-comunicados.dto';
+import type { ComunicadoDetalhado, ComunicadoResumido } from './tipos';
+import { Papeis, UsuarioAtual } from '../auth/decorators';
+import type { UsuarioAutenticado } from '../auth/tipos';
+import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+
+@Controller('comunicados')
+export class ComunicadosController {
+  constructor(private readonly comunicados: ComunicadosService) {}
+
+  /** Aberta a todos: o escopo por papel é aplicado no service (§5.4). */
+  @Get()
+  async listar(
+    @Query() filtros: ListarComunicadosDto,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<RespostaPaginada<ComunicadoResumido>> {
+    return this.comunicados.listar(filtros, usuario);
+  }
+
+  // Antes de `:id`, senão "meus" seria lido como um uuid.
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Get('meus')
+  async meus(
+    @Query() filtros: ListarComunicadosDto,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<RespostaPaginada<ComunicadoResumido>> {
+    // Atribuição no próprio DTO: o spread perderia o getter `pular` da classe.
+    filtros.autorId = usuario.id;
+    return this.comunicados.listar(filtros, usuario);
+  }
+
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Post()
+  async criar(
+    @Body() dto: CriarComunicadoDto,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.criar(dto, usuario);
+  }
+
+  @Get(':id')
+  async buscar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.buscar(id, usuario);
+  }
+
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Patch(':id')
+  async atualizar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AtualizarComunicadoDto,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.atualizar(id, dto, usuario);
+  }
+
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async excluir(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<void> {
+    await this.comunicados.excluir(id, usuario);
+  }
+
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Post(':id/duplicar')
+  async duplicar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.duplicar(id, usuario);
+  }
+}

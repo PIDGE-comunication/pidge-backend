@@ -81,8 +81,22 @@ export async function autenticar(
   return (resposta.body as { accessToken: string }).accessToken;
 }
 
-/** Remove tudo que os testes criaram, inclusive registros com e-mail anonimizado. */
+/**
+ * Remove tudo que os testes criaram.
+ *
+ * A ordem importa: `Comunicado.autor` é relação obrigatória sem `onDelete`, o
+ * que no Prisma significa `Restrict` — apagar o usuário antes do comunicado
+ * falharia.
+ */
 export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
+  await prisma.comunicado.deleteMany({
+    where: {
+      OR: [
+        { titulo: { startsWith: 'E2E ' } },
+        { autor: { email: { contains: SUFIXO_DE_TESTE } } },
+      ],
+    },
+  });
   await prisma.usuario.deleteMany({
     where: {
       OR: [

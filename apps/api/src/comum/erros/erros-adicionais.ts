@@ -73,6 +73,36 @@ export class CursoDuplicado extends ErroDeDominio {
   }
 }
 
+/** 404 — comunicado inexistente ou já excluído. */
+export class ComunicadoNaoEncontrado extends ErroDeDominio {
+  constructor(
+    mensagem = 'Comunicado não encontrado.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'COMUNICADO_NAO_ENCONTRADO',
+      mensagem,
+      CODIGOS_ADICIONAIS.COMUNICADO_NAO_ENCONTRADO,
+      detalhes,
+    );
+  }
+}
+
+/** 422 — anexo inexistente ou já preso a outro comunicado (§5.5). */
+export class AnexoInvalido extends ErroDeDominio {
+  constructor(
+    mensagem = 'Anexo inválido.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'ANEXO_INVALIDO',
+      mensagem,
+      CODIGOS_ADICIONAIS.ANEXO_INVALIDO,
+      detalhes,
+    );
+  }
+}
+
 /** 404 — ano letivo não cadastrado. */
 export class AnoLetivoNaoEncontrado extends ErroDeDominio {
   constructor(

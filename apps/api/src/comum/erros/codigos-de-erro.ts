@@ -42,6 +42,8 @@ export const CODIGOS_ADICIONAIS = {
   ANO_LETIVO_NAO_ENCONTRADO: HttpStatus.NOT_FOUND,
   ANO_LETIVO_DUPLICADO: HttpStatus.CONFLICT,
   ANO_LETIVO_NAO_CONFIGURADO: HttpStatus.CONFLICT,
+  COMUNICADO_NAO_ENCONTRADO: HttpStatus.NOT_FOUND,
+  ANEXO_INVALIDO: HttpStatus.UNPROCESSABLE_ENTITY,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoAdicional = keyof typeof CODIGOS_ADICIONAIS;

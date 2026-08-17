@@ -9,7 +9,38 @@ Referência de seções: `docs/pidge-especificacao-api.md`.
 
 ## 1. `PolicyGuard` — terceiro guard da cascata (§4)
 
-**Status:** não implementado. Adiado na tarefa 2.
+**Status:** implementado na tarefa 4, mas **como service, não como guard**.
+
+`ComunicadoPolicyService` (`src/comunicados/`) faz a checagem de posse e escopo
+por recurso que a §4 atribui ao `PolicyGuard`:
+
+- `garantirPodeEditar` — Super Admin passa por cima; Admin e Grêmio só mexem no
+  que é deles, senão `NAO_E_AUTOR`.
+- `garantirPodeVer` — gestão vê tudo; aluno só vê `PUBLICADO`, dentro da janela
+  de exibição e se estiver no público-alvo, senão `SEM_PERMISSAO`.
+
+**Por que service e não guard.** Toda regra aqui depende do recurso já carregado.
+Um guard teria de buscar o comunicado no banco só para decidir, e o service
+buscaria de novo para trabalhar — duas idas ao banco por requisição, ou um
+acoplamento em que o guard deposita o recurso na requisição e o service confia
+nisso. É uma divergência de forma, não de efeito: a cascata da §4 continua
+valendo, com o terceiro elo dentro do service.
+
+**Se a forma de guard for exigida**, o desenho viável é um `@Recurso('comunicado')`
+que o guard usa para carregar e anexar à requisição, com os services passando a
+receber o recurso pronto em vez de buscá-lo. É refatoração, não reescrita.
+
+Falta cobrir, quando as rotas existirem:
+
+| Situação | Regra | Erro |
+|---|---|---|
+| GR publicando sem `AUTORIZADO` | precisa da aprovação do SA | `AGUARDANDO_AUTORIZACAO` (403) |
+| `GET /comunicados/:id/participantes` | autor + SA apenas (§5.9) | `SEM_PERMISSAO` (403) |
+| `GET /conflitos/:id` | envolvidos + SA (§5.7) | `SEM_PERMISSAO` (403) |
+
+---
+
+## 1b. Histórico: por que o PolicyGuard foi adiado até a tarefa 4
 
 **Por que foi adiado.** A §4 descreve a cascata `JwtAuthGuard → RolesGuard →
 PolicyGuard`. Os dois primeiros existem (`JwtAuthGuard` e `PapeisGuard`). O
@@ -18,28 +49,12 @@ recurso nenhum: as únicas rotas são as de `/auth`, que dizem respeito ao próp
 usuário logado. Um guard sem nada para checar seria pior que nenhum, porque
 passaria a impressão de que a autorização por recurso já está coberta.
 
-**O que ele precisa fazer.** Decidir, para um recurso já carregado, se o usuário
-pode agir sobre ele. Os casos que a especificação exige:
-
-| Situação | Regra | Erro |
-|---|---|---|
-| `PATCH`/`DELETE` de comunicado por AD ou GR que não é o autor | só o autor; SA passa por cima | `NAO_E_AUTOR` (403) |
-| `GET /comunicados/:id/participantes` | autor + SA apenas — a lista nominal de quem dispensou é o dado mais sensível do sistema (§5.9) | `SEM_PERMISSAO` (403) |
-| GR chamando `/comunicados/:id/publicar` sem `AUTORIZADO` | precisa da aprovação do SA | `AGUARDANDO_AUTORIZACAO` (403) |
-| Aluno abrindo `GET /comunicados/:id` fora do seu segmento | só publicado e dentro do público-alvo (§5.4) | `SEM_PERMISSAO` (403) |
-| `GET /conflitos/:id` | envolvidos + SA (§5.7) | `SEM_PERMISSAO` (403) |
-
-Note que a matriz da §7 já está transcrita em `apps/api/src/auth/permissoes.ts`,
-com os escopos `'todos' | 'proprios' | 'nenhum'` — é a base sobre a qual o
-`PolicyGuard` decide.
-
-**Onde plugar.** Em `apps/api/src/app.module.ts`, na lista de `APP_GUARD`,
-**depois** do `PapeisGuard`. O guard precisa carregar o recurso pelo `:id` da
-rota, então provavelmente é um guard por módulo (não global) ou um global que
-consulta um decorator do tipo `@Recurso('comunicado')`.
-
-**Quando entra.** Tarefa 4 (`comunicados`), que é quando nasce o primeiro
-recurso com dono. Não deixe passar da tarefa 5.
+Na tarefa 2 não existia recurso nenhum: as únicas rotas eram as de `/auth`, que
+dizem respeito ao próprio usuário logado. Um guard sem nada para checar seria
+pior que nenhum, porque passaria a impressão de que a autorização por recurso já
+estava coberta. A matriz da §7 já estava transcrita em
+`apps/api/src/auth/permissoes.ts` desde então, e é a base sobre a qual a política
+decide.
 
 ---
 
@@ -238,9 +253,31 @@ tabela original para ela continuar auditável:
 | `ANO_LETIVO_NAO_ENCONTRADO` | 404 | ano letivo não cadastrado |
 | `ANO_LETIVO_DUPLICADO` | 409 | ano letivo já cadastrado |
 | `ANO_LETIVO_NAO_CONFIGURADO` | 409 | nenhum ano marcado como corrente |
+| `COMUNICADO_NAO_ENCONTRADO` | 404 | comunicado inexistente ou já excluído |
+| `ANEXO_INVALIDO` | 422 | anexo inexistente ou já preso a outro comunicado |
 
-Nota: `POST /anos-letivos` com janela invertida reusa `JANELA_INVALIDA`, que **é**
-da tabela 4.1 — não foi preciso código novo para esse caso.
+Nota: `POST /anos-letivos` com janela invertida reusa `JANELA_INVALIDA`, e as
+cinco validações da §5.4.1 reusam `JANELA_INVALIDA` e `SEGMENTO_VAZIO` — todos da
+tabela 4.1. Só se cria código novo quando a tabela realmente não cobre o caso.
+
+---
+
+## 9. `OR: [{}]` no Prisma não casa com nada
+
+**Status:** contornado, mas é uma armadilha que vai reaparecer.
+
+Segmento de escola inteira é `(null, null, null)`, que na tradução para filtro
+produz uma cláusula vazia. `OR: [{}]` faz o Prisma gerar condição que **não casa
+com registro nenhum** — o oposto de "todos". Na prática isso zerava o caso mais
+comum do sistema: comunicado para a escola inteira resolvia para zero aluno, e o
+`POST /comunicados` respondia `SEGMENTO_VAZIO`.
+
+`SegmentacaoService.filtroDeMatriculas` detecta a cláusula vazia e **remove o
+`OR`** em vez de mandá-lo. Há teste unitário fixando esse comportamento.
+
+Quem escrever consulta nova sobre segmentação — fan-out (tarefa 5), detecção de
+conflito (tarefa 7) — deve usar `filtroDeMatriculas` em vez de remontar o filtro
+à mão, ou o bug volta.
 
 **Decisão necessária:** aprovar, renomear ou incorporar à tabela 4.1 da
 especificação. São o contrato de erro com o frontend, então quanto antes melhor.
