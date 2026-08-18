@@ -7,8 +7,9 @@ import {
   PlanilhaInvalida as FalhaDeLeitura,
   PlanilhaService,
 } from './planilha.service';
+import { FanOutService } from '../agenda/fan-out.service';
 import { SenhaService } from '../auth/senha.service';
-import { PlanilhaInvalida } from '../comum/erros/erros-adicionais';
+import { PlanilhaInvalida } from '../comum/erros/erros-de-dominio';
 import { ENTREGADOR_DE_CREDENCIAIS } from '../comum/entrega/entregador-de-credenciais';
 import type { EntregadorDeCredenciais } from '../comum/entrega/entregador-de-credenciais';
 import { PrismaService } from '../comum/prisma/prisma.service';
@@ -57,7 +58,8 @@ export interface ResultadoDaImportacao {
 interface LinhaValidada {
   linha: number;
   nome: string;
-  email: string;
+  /** Opcional para aluno: o login dele é a matrícula. */
+  email?: string;
   papel: Papel;
   matricula?: string;
   anoLetivo?: number;
@@ -66,11 +68,10 @@ interface LinhaValidada {
   turno?: Turno;
 }
 
-/** Matrícula a criar para uma conta que já existe. */
+/** Enturmação a criar para uma conta que já existe. */
 interface MatriculaNova {
   linha: number;
   usuarioId: string;
-  matricula: string;
   anoLetivo: number;
   cursoId: string;
   serie: Serie;
@@ -81,6 +82,30 @@ interface MatriculaNova {
 interface ContaExistente {
   id: string | null;
   papel: Papel;
+  email: string | null;
+  matricula: string | null;
+}
+
+/**
+ * Como uma linha é reconhecida.
+ *
+ * O aluno é identificado pela matrícula, que é única na escola e é o login
+ * dele; a gestão, pelo e-mail. Os dois mapas apontam para a mesma conta, e são
+ * mutados durante a decisão para pegar duplicidade dentro do próprio arquivo.
+ */
+interface Indices {
+  porEmail: Map<string, ContaExistente>;
+  porMatricula: Map<string, ContaExistente>;
+  anosMatriculados: Map<string, Set<number>>;
+}
+
+/** Campos de aluno já estreitados a partir de `LinhaValidada`. */
+interface DadosDeAlunoValidados {
+  matricula: string;
+  anoLetivo: number;
+  cursoId: string;
+  serie: Serie;
+  turno: Turno;
 }
 
 type Veredito =
@@ -95,6 +120,7 @@ export class ImportacaoService {
     private readonly prisma: PrismaService,
     private readonly planilhas: PlanilhaService,
     private readonly senhas: SenhaService,
+    private readonly fanOut: FanOutService,
     @Inject(ENTREGADOR_DE_CREDENCIAIS)
     private readonly entregador: EntregadorDeCredenciais,
   ) {}
@@ -128,9 +154,7 @@ export class ImportacaoService {
     const linhas = await this.lerLinhas(nomeDoArquivo, conteudo);
 
     const cursos = await this.cursosPorSigla();
-    const contas = await this.contasPorEmail();
-    const matriculasUsadas = await this.matriculasExistentes();
-    const anosMatriculados = await this.anosMatriculadosPorUsuario();
+    const indices = await this.indexarContas();
 
     const erros: ErroDeLinha[] = [];
     const contasNovas: LinhaValidada[] = [];
@@ -151,11 +175,7 @@ export class ImportacaoService {
         return;
       }
 
-      const veredito = this.decidir(validada, {
-        contas,
-        matriculasUsadas,
-        anosMatriculados,
-      });
+      const veredito = this.decidir(validada, indices);
 
       switch (veredito.tipo) {
         case 'erro':
@@ -213,106 +233,148 @@ export class ImportacaoService {
    * Os índices recebidos são mutados de propósito: é o que faz a duplicidade
    * dentro do próprio arquivo ser detectada, não só contra o banco.
    */
-  private decidir(
+  private decidir(validada: LinhaValidada, indices: Indices): Veredito {
+    return validada.papel === Papel.ALUNO
+      ? this.decidirAluno(validada, indices)
+      : this.decidirGestao(validada, indices);
+  }
+
+  /** Gestão é reconhecida pelo e-mail, que é o login dela. */
+  private decidirGestao(
     validada: LinhaValidada,
-    indices: {
-      contas: Map<string, ContaExistente>;
-      matriculasUsadas: Set<string>;
-      anosMatriculados: Map<string, Set<number>>;
-    },
+    indices: Indices,
   ): Veredito {
-    const { contas, matriculasUsadas, anosMatriculados } = indices;
-    const conta = contas.get(validada.email);
+    const email = validada.email;
 
-    // Conta nova.
-    if (conta === undefined) {
-      const conflito = this.conflitoDeMatricula(validada, matriculasUsadas);
-      if (conflito !== null) {
-        return { tipo: 'erro', motivo: conflito };
-      }
-
-      contas.set(validada.email, { id: null, papel: validada.papel });
-      this.reservarMatricula(validada, matriculasUsadas);
-
-      return { tipo: 'criar-conta' };
+    if (email === undefined) {
+      return { tipo: 'erro', motivo: 'Conta de gestão precisa de e-mail.' };
     }
 
-    // Conta existente mas ainda sendo criada nesta mesma importação.
+    if (indices.porEmail.has(email)) {
+      // O import nunca troca papel nem dado de conta existente.
+      return { tipo: 'ignorar' };
+    }
+
+    indices.porEmail.set(email, {
+      id: null,
+      papel: validada.papel,
+      email,
+      matricula: null,
+    });
+
+    return { tipo: 'criar-conta' };
+  }
+
+  /**
+   * Aluno é reconhecido pela matrícula, não pelo e-mail: ela é única na escola,
+   * é o login dele e muitos alunos não têm e-mail nenhum.
+   */
+  private decidirAluno(validada: LinhaValidada, indices: Indices): Veredito {
+    const dados = this.dadosDeAluno(validada);
+
+    // `validar` já garante estes campos para ALUNO. A checagem é para o tipo.
+    if (dados === null) {
+      return { tipo: 'ignorar' };
+    }
+
+    const conta = indices.porMatricula.get(dados.matricula);
+
+    if (conta === undefined) {
+      return this.matricularContaNova(validada, dados, indices);
+    }
+
+    // Conta que esta mesma importação está criando: a linha é repetida.
     if (conta.id === null) {
       return { tipo: 'ignorar' };
     }
 
-    // O papel que decide é o da CONTA, não o da linha: uma planilha marcando
-    // ALUNO no e-mail de um gestor não pode matricular o gestor. O import nunca
-    // troca papel de conta existente.
+    // O papel que decide é o da CONTA, não o da linha da planilha.
     if (conta.papel !== Papel.ALUNO) {
       return { tipo: 'ignorar' };
     }
 
-    if (
-      validada.papel !== Papel.ALUNO ||
-      validada.matricula === undefined ||
-      validada.anoLetivo === undefined ||
-      validada.cursoId === undefined ||
-      validada.serie === undefined ||
-      validada.turno === undefined
-    ) {
+    const anos = indices.anosMatriculados.get(conta.id) ?? new Set<number>();
+
+    // Já matriculado naquele ano: nada a fazer.
+    if (anos.has(dados.anoLetivo)) {
       return { tipo: 'ignorar' };
     }
 
-    // Aluno que já tem matrícula naquele ano: nada a fazer.
-    const anos = anosMatriculados.get(conta.id) ?? new Set<number>();
-    if (anos.has(validada.anoLetivo)) {
-      return { tipo: 'ignorar' };
-    }
-
-    const conflito = this.conflitoDeMatricula(validada, matriculasUsadas);
-    if (conflito !== null) {
-      return { tipo: 'erro', motivo: conflito };
-    }
-
-    anos.add(validada.anoLetivo);
-    anosMatriculados.set(conta.id, anos);
-    this.reservarMatricula(validada, matriculasUsadas);
+    anos.add(dados.anoLetivo);
+    indices.anosMatriculados.set(conta.id, anos);
 
     return {
       tipo: 'criar-matricula',
       matricula: {
         linha: validada.linha,
         usuarioId: conta.id,
-        matricula: validada.matricula,
-        anoLetivo: validada.anoLetivo,
-        cursoId: validada.cursoId,
-        serie: validada.serie,
-        turno: validada.turno,
+        anoLetivo: dados.anoLetivo,
+        cursoId: dados.cursoId,
+        serie: dados.serie,
+        turno: dados.turno,
       },
     };
   }
 
-  private conflitoDeMatricula(
+  /**
+   * Matrícula que o banco não conhece. Só vira conta nova se o e-mail da linha,
+   * quando houver, também estiver livre — e-mail em uso com outra matrícula é
+   * erro, e não uma troca silenciosa de login.
+   */
+  private matricularContaNova(
     validada: LinhaValidada,
-    usadas: Set<string>,
-  ): string | null {
-    if (validada.matricula === undefined || validada.anoLetivo === undefined) {
+    dados: DadosDeAlunoValidados,
+    indices: Indices,
+  ): Veredito {
+    const email = validada.email;
+    const doEmail = email === undefined ? undefined : indices.porEmail.get(email);
+
+    if (doEmail !== undefined) {
+      if (doEmail.papel !== Papel.ALUNO) {
+        // Planilha marcando ALUNO no e-mail de um gestor não matricula ninguém.
+        return { tipo: 'ignorar' };
+      }
+
+      return {
+        tipo: 'erro',
+        motivo:
+          `O e-mail ${String(email)} já pertence à matrícula ` +
+          `${doEmail.matricula ?? 'sem matrícula'}, e não a ${dados.matricula}.`,
+      };
+    }
+
+    const nova: ContaExistente = {
+      id: null,
+      papel: Papel.ALUNO,
+      email: email ?? null,
+      matricula: dados.matricula,
+    };
+
+    indices.porMatricula.set(dados.matricula, nova);
+    if (email !== undefined) {
+      indices.porEmail.set(email, nova);
+    }
+
+    return { tipo: 'criar-conta' };
+  }
+
+  /** Estreita os campos de aluno de uma vez só, para o resto ler direto. */
+  private dadosDeAluno(
+    validada: LinhaValidada,
+  ): DadosDeAlunoValidados | null {
+    const { matricula, anoLetivo, cursoId, serie, turno } = validada;
+
+    if (
+      matricula === undefined ||
+      anoLetivo === undefined ||
+      cursoId === undefined ||
+      serie === undefined ||
+      turno === undefined
+    ) {
       return null;
     }
 
-    const chave = this.chaveDaMatricula(validada.matricula, validada.anoLetivo);
-
-    return usadas.has(chave)
-      ? `Matrícula ${validada.matricula} já está em uso no ano letivo de ${String(validada.anoLetivo)}.`
-      : null;
-  }
-
-  private reservarMatricula(
-    validada: LinhaValidada,
-    usadas: Set<string>,
-  ): void {
-    if (validada.matricula !== undefined && validada.anoLetivo !== undefined) {
-      usadas.add(
-        this.chaveDaMatricula(validada.matricula, validada.anoLetivo),
-      );
-    }
+    return { matricula, anoLetivo, cursoId, serie, turno };
   }
 
   private async criarMatriculas(
@@ -326,13 +388,19 @@ export class ImportacaoService {
         await this.prisma.perfilAluno.create({
           data: {
             usuarioId: nova.usuarioId,
-            matricula: nova.matricula,
             anoLetivo: nova.anoLetivo,
             cursoId: nova.cursoId,
             serie: nova.serie,
             turno: nova.turno,
           },
         });
+
+        // Matrícula nova é público-alvo novo: §2.4.
+        await this.fanOut.replicarObrigatoriosVigentes(
+          nova.usuarioId,
+          nova.anoLetivo,
+        );
+
         matriculados += 1;
       } catch (erro: unknown) {
         erros.push({
@@ -369,27 +437,24 @@ export class ImportacaoService {
 
       for (const { item, senhaProvisoria, senhaHash } of preparadas) {
         try {
+          const daEnturmacao = this.dadosDeAluno(item);
+
           const usuario = await this.prisma.usuario.create({
             data: {
               nome: item.nome,
-              email: item.email,
+              email: item.email ?? null,
+              matricula: item.papel === Papel.ALUNO ? item.matricula : null,
               senhaHash,
               papel: item.papel,
               precisaTrocarSenha: true,
               perfisAluno:
-                item.papel === Papel.ALUNO &&
-                item.matricula !== undefined &&
-                item.anoLetivo !== undefined &&
-                item.cursoId !== undefined &&
-                item.serie !== undefined &&
-                item.turno !== undefined
+                item.papel === Papel.ALUNO && daEnturmacao !== null
                   ? {
                       create: {
-                        matricula: item.matricula,
-                        anoLetivo: item.anoLetivo,
-                        cursoId: item.cursoId,
-                        serie: item.serie,
-                        turno: item.turno,
+                        anoLetivo: daEnturmacao.anoLetivo,
+                        cursoId: daEnturmacao.cursoId,
+                        serie: daEnturmacao.serie,
+                        turno: daEnturmacao.turno,
                       },
                     }
                   : undefined,
@@ -401,6 +466,13 @@ export class ImportacaoService {
             { usuarioId: usuario.id, nome: usuario.nome, email: usuario.email },
             senhaProvisoria,
           );
+
+          if (item.papel === Papel.ALUNO && item.anoLetivo !== undefined) {
+            await this.fanOut.replicarObrigatoriosVigentes(
+              usuario.id,
+              item.anoLetivo,
+            );
+          }
 
           criados += 1;
         } catch (erro: unknown) {
@@ -421,11 +493,6 @@ export class ImportacaoService {
     cursos: Map<string, string>,
   ): LinhaValidada {
     const nome = this.obrigatorio(bruta, 'nome');
-    const email = this.obrigatorio(bruta, 'email').toLowerCase();
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new Error(`E-mail inválido: "${email}".`);
-    }
 
     const papelBruto = (bruta.papel ?? '').trim().toUpperCase();
     const papel = papelBruto.length === 0 ? Papel.ALUNO : papelBruto;
@@ -434,6 +501,21 @@ export class ImportacaoService {
       throw new Error(
         `Papel inválido: "${papelBruto}". Use ${Object.values(Papel).join(', ')}.`,
       );
+    }
+
+    // E-mail é o login da gestão, então obrigatório para ela. Para o aluno é
+    // opcional: a escola não tem caixa postal para dar a ele.
+    const emailBruto = (bruta.email ?? '').trim().toLowerCase();
+    const exigeEmail = papel !== Papel.ALUNO;
+
+    if (emailBruto.length === 0 && exigeEmail) {
+      throw new Error('Coluna "email" está vazia.');
+    }
+
+    const email = emailBruto.length === 0 ? undefined : emailBruto;
+
+    if (email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error(`E-mail inválido: "${email}".`);
     }
 
     if (papel !== Papel.ALUNO) {
@@ -506,50 +588,49 @@ export class ImportacaoService {
     return new Map(cursos.map((curso) => [curso.sigla.toUpperCase(), curso.id]));
   }
 
-  private async contasPorEmail(): Promise<Map<string, ContaExistente>> {
-    const usuarios = await this.prisma.usuario.findMany({
-      where: { deletadoEm: null },
-      select: { id: true, email: true, papel: true },
-    });
+  /**
+   * Carrega as contas em memória, indexadas pelos dois logins.
+   *
+   * Contas excluídas entram de propósito: a matrícula de quem saiu continua
+   * dela, e reaproveitar o número daria a outra pessoa o login do antecessor.
+   */
+  private async indexarContas(): Promise<Indices> {
+    const [usuarios, perfis] = await Promise.all([
+      this.prisma.usuario.findMany({
+        select: { id: true, email: true, matricula: true, papel: true },
+      }),
+      this.prisma.perfilAluno.findMany({
+        select: { usuarioId: true, anoLetivo: true },
+      }),
+    ]);
 
-    return new Map(
-      usuarios.map((usuario) => [
-        usuario.email.toLowerCase(),
-        { id: usuario.id, papel: usuario.papel },
-      ]),
-    );
-  }
+    const porEmail = new Map<string, ContaExistente>();
+    const porMatricula = new Map<string, ContaExistente>();
 
-  /** Em que anos letivos cada aluno já tem matrícula. */
-  private async anosMatriculadosPorUsuario(): Promise<Map<string, Set<number>>> {
-    const perfis = await this.prisma.perfilAluno.findMany({
-      select: { usuarioId: true, anoLetivo: true },
-    });
+    for (const usuario of usuarios) {
+      const conta: ContaExistente = {
+        id: usuario.id,
+        papel: usuario.papel,
+        email: usuario.email,
+        matricula: usuario.matricula,
+      };
 
-    const porUsuario = new Map<string, Set<number>>();
-
-    for (const perfil of perfis) {
-      const anos = porUsuario.get(perfil.usuarioId) ?? new Set<number>();
-      anos.add(perfil.anoLetivo);
-      porUsuario.set(perfil.usuarioId, anos);
+      if (usuario.email !== null) {
+        porEmail.set(usuario.email.toLowerCase(), conta);
+      }
+      if (usuario.matricula !== null) {
+        porMatricula.set(usuario.matricula, conta);
+      }
     }
 
-    return porUsuario;
-  }
+    const anosMatriculados = new Map<string, Set<number>>();
 
-  private async matriculasExistentes(): Promise<Set<string>> {
-    const perfis = await this.prisma.perfilAluno.findMany({
-      select: { matricula: true, anoLetivo: true },
-    });
+    for (const perfil of perfis) {
+      const anos = anosMatriculados.get(perfil.usuarioId) ?? new Set<number>();
+      anos.add(perfil.anoLetivo);
+      anosMatriculados.set(perfil.usuarioId, anos);
+    }
 
-    return new Set(
-      perfis.map((perfil) =>
-        this.chaveDaMatricula(perfil.matricula, perfil.anoLetivo),
-      ),
-    );
-  }
-
-  private chaveDaMatricula(matricula: string, anoLetivo: number): string {
-    return `${matricula}|${String(anoLetivo)}`;
+    return { porEmail, porMatricula, anosMatriculados };
   }
 }

@@ -35,7 +35,7 @@ import { UsuariosService } from './usuarios.service';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
-import { PlanilhaInvalida } from '../comum/erros/erros-adicionais';
+import { PlanilhaInvalida } from '../comum/erros/erros-de-dominio';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 
 /** Teto do arquivo de importação. */

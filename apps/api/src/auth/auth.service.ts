@@ -68,13 +68,13 @@ export class AuthService {
 
   async login(dto: LoginDto, sessao: DadosDaSessao): Promise<ResultadoDeLogin> {
     const usuario = await this.prisma.usuario.findFirst({
-      where: { email: dto.email, deletadoEm: null },
+      where: { ...this.porIdentificador(dto.identificador), deletadoEm: null },
       include: USUARIO_COM_PERFIL,
     });
 
     if (usuario === null) {
       // Gasta o mesmo tempo de um argon2.verify real: sem isso, o tempo de
-      // resposta revela quais e-mails existem.
+      // resposta revela quais contas existem.
       await this.senhas.conferir(await this.senhas.gerarHash(SENHA_FALSA), '');
       throw new CredenciaisInvalidas();
     }
@@ -125,6 +125,19 @@ export class AuthService {
     }
 
     return { resposta, refresh };
+  }
+
+  /**
+   * Traduz o que foi digitado no login em filtro de busca.
+   *
+   * Matrícula não tem `@`, e-mail sempre tem — não há como um valor casar com
+   * os dois. Buscar pelos dois campos ao mesmo tempo abriria uma porta para
+   * alguém descobrir a matrícula alheia digitando-a no campo de e-mail.
+   */
+  private porIdentificador(identificador: string): Prisma.UsuarioWhereInput {
+    return identificador.includes('@')
+      ? { email: identificador.toLowerCase() }
+      : { matricula: identificador };
   }
 
   /**
@@ -289,12 +302,16 @@ export class AuthService {
   }
 
   /**
-   * Sempre termina sem erro, mesmo para e-mail inexistente — é o que impede a
+   * Sempre termina sem erro, mesmo para conta inexistente — é o que impede a
    * rota de virar um oráculo de quais contas existem (§5.1).
    */
   async esqueciSenha(dto: EsqueciSenhaDto): Promise<void> {
     const usuario = await this.prisma.usuario.findFirst({
-      where: { email: dto.email, deletadoEm: null, ativo: true },
+      where: {
+        ...this.porIdentificador(dto.identificador),
+        deletadoEm: null,
+        ativo: true,
+      },
     });
 
     if (usuario === null) {
@@ -380,6 +397,7 @@ export class AuthService {
       id: usuario.id,
       nome: usuario.nome,
       email: usuario.email,
+      matricula: usuario.matricula,
       papel: usuario.papel,
       precisaTrocarSenha: usuario.precisaTrocarSenha,
     };
@@ -388,7 +406,7 @@ export class AuthService {
   private montarUsuarioDaResposta(
     usuario: UsuarioComPerfil,
   ): UsuarioDaResposta {
-    // A matrícula mais recente do aluno. Evita depender de uma regra de "ano
+    // A enturmação mais recente do aluno. Evita depender de uma regra de "ano
     // letivo corrente", que a especificação ainda não define.
     const perfil = usuario.papel === Papel.ALUNO ? usuario.perfisAluno[0] : undefined;
 
@@ -398,7 +416,6 @@ export class AuthService {
         perfil === undefined
           ? null
           : {
-              matricula: perfil.matricula,
               anoLetivo: perfil.anoLetivo,
               serie: perfil.serie,
               turno: perfil.turno,

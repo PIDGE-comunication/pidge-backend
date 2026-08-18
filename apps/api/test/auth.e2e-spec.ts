@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+﻿import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Papel } from '@prisma/client';
 import * as argon2 from 'argon2';
@@ -19,6 +19,7 @@ const EMAIL_NORMAL = 'e2e.normal@pidge.test';
 const EMAIL_PENDENTE = 'e2e.pendente@pidge.test';
 const EMAIL_INATIVO = 'e2e.inativo@pidge.test';
 const EMAILS = [EMAIL_NORMAL, EMAIL_PENDENTE, EMAIL_INATIVO];
+const MATRICULA_ALUNO = 'ZZE2E0001';
 
 /** Devolve o valor do cookie de refresh presente na resposta. */
 function extrairRefresh(cabecalhos: Record<string, unknown>): string {
@@ -85,6 +86,15 @@ describe('Auth (e2e)', () => {
           precisaTrocarSenha: false,
           ativo: false,
         },
+        // O aluno da escola: entra pela matrícula e não tem e-mail nenhum.
+        {
+          nome: 'Aluno E2E',
+          email: null,
+          matricula: MATRICULA_ALUNO,
+          senhaHash,
+          papel: Papel.ALUNO,
+          precisaTrocarSenha: false,
+        },
       ],
     });
   });
@@ -96,7 +106,9 @@ describe('Auth (e2e)', () => {
 
   async function limpar(): Promise<void> {
     // Sessões e tokens caem em cascata junto com o usuário.
-    await prisma.usuario.deleteMany({ where: { email: { in: EMAILS } } });
+    await prisma.usuario.deleteMany({
+      where: { OR: [{ email: { in: EMAILS } }, { matricula: MATRICULA_ALUNO }] },
+    });
   }
 
   async function autenticar(
@@ -105,7 +117,7 @@ describe('Auth (e2e)', () => {
   ): Promise<{ accessToken: string; refresh: string }> {
     const resposta = await request(servidor)
       .post(`${BASE}/login`)
-      .send({ email, senha })
+      .send({ identificador: email, senha })
       .expect(200);
 
     return {
@@ -118,7 +130,7 @@ describe('Auth (e2e)', () => {
     it('recusa senha errada com CREDENCIAIS_INVALIDAS', async () => {
       const { body } = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_NORMAL, senha: 'errada' })
+        .send({ identificador: EMAIL_NORMAL, senha: 'errada' })
         .expect(401);
 
       expect(body).toMatchObject({
@@ -132,7 +144,7 @@ describe('Auth (e2e)', () => {
     it('recusa e-mail inexistente com o mesmo código', async () => {
       const { body } = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: 'nao.existe@pidge.test', senha: SENHA })
+        .send({ identificador: 'nao.existe@pidge.test', senha: SENHA })
         .expect(401);
 
       expect(body).toMatchObject({ codigo: 'CREDENCIAIS_INVALIDAS' });
@@ -141,7 +153,7 @@ describe('Auth (e2e)', () => {
     it('recusa conta desativada com CONTA_DESATIVADA', async () => {
       const { body } = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_INATIVO, senha: SENHA })
+        .send({ identificador: EMAIL_INATIVO, senha: SENHA })
         .expect(403);
 
       expect(body).toMatchObject({ codigo: 'CONTA_DESATIVADA' });
@@ -150,7 +162,7 @@ describe('Auth (e2e)', () => {
     it('rejeita corpo inválido pelo ValidationPipe', async () => {
       const { body } = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: 'nao-e-email', senha: '' })
+        .send({ identificador: 'nao-e-email', senha: '' })
         .expect(400);
 
       expect(body).toMatchObject({ statusCode: 400, codigo: 'BAD_REQUEST' });
@@ -160,14 +172,14 @@ describe('Auth (e2e)', () => {
     it('rejeita campo desconhecido (forbidNonWhitelisted)', async () => {
       await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_NORMAL, senha: SENHA, papel: 'SUPER_ADMIN' })
+        .send({ identificador: EMAIL_NORMAL, senha: SENHA, papel: 'SUPER_ADMIN' })
         .expect(400);
     });
 
     it('autentica e devolve access token + cookie httpOnly', async () => {
       const resposta = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_NORMAL, senha: SENHA })
+        .send({ identificador: EMAIL_NORMAL, senha: SENHA })
         .expect(200);
 
       expect(resposta.body.accessToken).toEqual(expect.any(String));
@@ -184,10 +196,30 @@ describe('Auth (e2e)', () => {
       expect(refresh).toContain('Path=/api/v1/auth');
     });
 
+    it('aluno entra pela matrícula, sem ter e-mail', async () => {
+      const { body } = await request(servidor)
+        .post(`${BASE}/login`)
+        .send({ identificador: MATRICULA_ALUNO, senha: SENHA })
+        .expect(200);
+
+      expect(body.usuario.matricula).toBe(MATRICULA_ALUNO);
+      expect(body.usuario.email).toBeNull();
+      expect(body.accessToken).toEqual(expect.any(String));
+    });
+
+    it('matrícula inexistente cai no mesmo CREDENCIAIS_INVALIDAS', async () => {
+      const { body } = await request(servidor)
+        .post(`${BASE}/login`)
+        .send({ identificador: 'ZZE2E9999', senha: SENHA })
+        .expect(401);
+
+      expect(body).toMatchObject({ codigo: 'CREDENCIAIS_INVALIDAS' });
+    });
+
     it('sinaliza trocaSenhaObrigatoria para quem tem senha provisória', async () => {
       const { body } = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_PENDENTE, senha: SENHA })
+        .send({ identificador: EMAIL_PENDENTE, senha: SENHA })
         .expect(200);
 
       expect(body.trocaSenhaObrigatoria).toBe(true);
@@ -346,7 +378,7 @@ describe('Auth (e2e)', () => {
       // Login com a nova senha já entra sem a flag.
       const { body } = await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_PENDENTE, senha: NOVA_SENHA })
+        .send({ identificador: EMAIL_PENDENTE, senha: NOVA_SENHA })
         .expect(200);
 
       expect(body).not.toHaveProperty('trocaSenhaObrigatoria');
@@ -354,7 +386,7 @@ describe('Auth (e2e)', () => {
       // A senha antiga deixou de valer.
       await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_PENDENTE, senha: SENHA })
+        .send({ identificador: EMAIL_PENDENTE, senha: SENHA })
         .expect(401);
     });
   });
@@ -363,14 +395,14 @@ describe('Auth (e2e)', () => {
     it('responde 202 para conta existente', async () => {
       await request(servidor)
         .post(`${BASE}/senha/esqueci`)
-        .send({ email: EMAIL_NORMAL })
+        .send({ identificador: EMAIL_NORMAL })
         .expect(202);
     });
 
     it('responde 202 também para conta inexistente, sem vazar nada', async () => {
       const resposta = await request(servidor)
         .post(`${BASE}/senha/esqueci`)
-        .send({ email: 'nao.existe@pidge.test' })
+        .send({ identificador: 'nao.existe@pidge.test' })
         .expect(202);
 
       expect(resposta.body).toEqual({});
@@ -410,7 +442,7 @@ describe('Auth (e2e)', () => {
 
       await request(servidor)
         .post(`${BASE}/login`)
-        .send({ email: EMAIL_NORMAL, senha: NOVA_SENHA })
+        .send({ identificador: EMAIL_NORMAL, senha: NOVA_SENHA })
         .expect(200);
 
       // Token de uso único.

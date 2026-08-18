@@ -9,7 +9,7 @@ import {
   AnoLetivoDuplicado,
   AnoLetivoNaoConfigurado,
   AnoLetivoNaoEncontrado,
-} from '../comum/erros/erros-adicionais';
+} from '../comum/erros/erros-de-dominio';
 import { JanelaInvalida } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 

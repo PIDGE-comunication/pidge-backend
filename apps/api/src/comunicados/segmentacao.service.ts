@@ -68,7 +68,29 @@ export class SegmentacaoService {
     return { ...base, OR: clausulas };
   }
 
-  /** Ids dos alunos atingidos. Usado pelo fan-out de agenda (tarefa 5). */
+  /**
+   * Filtro de `Comunicado.segmentos` que casa com a matrícula de um aluno.
+   *
+   * É o caminho inverso de `filtroDeMatriculas`: em vez de "que alunos este
+   * comunicado alcança", responde "que comunicados alcançam este aluno". O
+   * escopo de leitura do aluno (§5.4) e o fan-out do aluno novo (§2.4) fazem o
+   * mesmo recorte, então ele mora aqui uma vez só.
+   */
+  segmentosQueAlcancam(
+    matricula: Segmento,
+  ): Prisma.SegmentoAlvoListRelationFilter {
+    return {
+      some: {
+        AND: [
+          { OR: [{ cursoId: null }, { cursoId: matricula.cursoId }] },
+          { OR: [{ serie: null }, { serie: matricula.serie }] },
+          { OR: [{ turno: null }, { turno: matricula.turno }] },
+        ],
+      },
+    };
+  }
+
+  /** Ids dos alunos atingidos. É o público-alvo do fan-out de agenda (§2.4). */
   async resolverPublicoAlvo(
     segmentos: Segmento[],
     anoLetivo?: number,

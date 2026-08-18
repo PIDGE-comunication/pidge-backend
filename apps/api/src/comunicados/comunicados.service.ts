@@ -8,18 +8,19 @@ import {
   CriarComunicadoDto,
 } from './dto/comunicado.dto';
 import { ListarComunicadosDto } from './dto/listar-comunicados.dto';
+import { PublicarComunicadoDto } from './dto/publicar.dto';
 import { SegmentoDto } from './dto/segmento.dto';
 import { SegmentacaoService, Segmento } from './segmentacao.service';
 import { ComunicadoDetalhado, ComunicadoResumido } from './tipos';
+import { FanOutService } from '../agenda/fan-out.service';
 import { AnosLetivosService } from '../anos-letivos/anos-letivos.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import {
   AnexoInvalido,
   ComunicadoNaoEncontrado,
-} from '../comum/erros/erros-adicionais';
-import {
   JanelaInvalida,
   SegmentoVazio,
+  TransicaoInvalida,
 } from '../comum/erros/erros-de-dominio';
 import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 import { PrismaService } from '../comum/prisma/prisma.service';
@@ -61,6 +62,7 @@ export class ComunicadosService {
     private readonly estados: ComunicadoStateService,
     private readonly politica: ComunicadoPolicyService,
     private readonly anosLetivos: AnosLetivosService,
+    private readonly fanOut: FanOutService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -208,6 +210,18 @@ export class ComunicadosService {
       await this.validarAnexos(dto.anexosIds, id);
     }
 
+    const status = this.estados.statusDepoisDeEditar(atual.status);
+
+    // Editar um publicado re-sincroniza a agenda (§5.4). O público-alvo é
+    // resolvido fora da transação, como no passo 2 da §6.2.
+    const publicoAlvo =
+      status === StatusComunicado.PUBLICADO
+        ? await this.segmentacao.resolverPublicoAlvo(
+            segmentos ?? atual.segmentos,
+            atual.anoLetivo,
+          )
+        : null;
+
     await this.prisma.$transaction(async (tx) => {
       if (segmentos !== null) {
         // Segmentação é substituição completa, não merge.
@@ -228,12 +242,114 @@ export class ComunicadosService {
           inicioEvento: dto.inicioEvento,
           fimEvento: dto.fimEvento,
           local: dto.local,
-          status: this.estados.statusDepoisDeEditar(atual.status),
+          status,
           ...(dto.anexosIds === undefined
             ? {}
             : { anexos: { set: dto.anexosIds.map((a) => ({ id: a })) } }),
         },
       });
+
+      if (publicoAlvo !== null) {
+        await this.fanOut.sincronizar(
+          { id, nivel: dto.nivel ?? atual.nivel },
+          publicoAlvo,
+          tx,
+        );
+      }
+    });
+
+    return this.buscar(id, usuario);
+  }
+
+  /**
+   * `POST /comunicados/:id/publicar` — o fluxo da §6.2.
+   *
+   * A detecção de conflito (passos 3 e 4b) é da tarefa 7; por ora só existe o
+   * caminho 4a, sem conflito, e por isso `confirmarConflitos` ainda não tem o
+   * que confirmar.
+   */
+  async publicar(
+    id: string,
+    _dto: PublicarComunicadoDto,
+    usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    const atual = await this.carregarParaEscrita(id);
+
+    // Passo 1: permissão do papel e transição de status.
+    this.politica.garantirPodeEditar(atual, usuario);
+    this.politica.garantirPodePublicar(atual, usuario);
+    this.estados.garantirTransicao(atual.status, StatusComunicado.PUBLICADO);
+
+    // Passo 2: público-alvo, fora da transação.
+    const publicoAlvo = await this.segmentacao.resolverPublicoAlvo(
+      atual.segmentos,
+      atual.anoLetivo,
+    );
+
+    const agora = this.relogio.agora();
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.comunicado.update({
+        where: { id },
+        data: { status: StatusComunicado.PUBLICADO, publicadoEm: agora },
+      });
+
+      await this.fanOut.sincronizar({ id, nivel: atual.nivel }, publicoAlvo, tx);
+    });
+
+    return this.buscar(id, usuario);
+  }
+
+  /** `POST /comunicados/:id/despublicar` — volta a RASCUNHO e limpa agendas. */
+  async despublicar(
+    id: string,
+    usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    const atual = await this.carregarParaEscrita(id);
+
+    this.politica.garantirPodeEditar(atual, usuario);
+
+    // O mapa de transições também permite AUTORIZADO → RASCUNHO, que é o
+    // caminho do PATCH. Despublicar só faz sentido a partir de PUBLICADO.
+    if (atual.status !== StatusComunicado.PUBLICADO) {
+      throw new TransicaoInvalida(
+        'Só um comunicado publicado pode ser despublicado.',
+        { status: atual.status },
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.comunicado.update({
+        where: { id },
+        // `publicadoEm` volta a ser nulo: um rascunho não tem data de
+        // publicação, e a republicação grava a nova.
+        data: { status: StatusComunicado.RASCUNHO, publicadoEm: null },
+      });
+
+      await this.fanOut.limpar(id, tx);
+    });
+
+    return this.buscar(id, usuario);
+  }
+
+  /**
+   * `POST /comunicados/:id/arquivar` — encerra antecipadamente.
+   *
+   * Ao contrário de despublicar, mantém o histórico da agenda (§5.4): o que já
+   * aconteceu continua valendo para relatório e auditoria.
+   */
+  async arquivar(
+    id: string,
+    usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    const atual = await this.carregarParaEscrita(id);
+
+    this.politica.garantirPodeEditar(atual, usuario);
+    this.estados.garantirTransicao(atual.status, StatusComunicado.ARQUIVADO);
+
+    await this.prisma.comunicado.update({
+      where: { id },
+      data: { status: StatusComunicado.ARQUIVADO },
     });
 
     return this.buscar(id, usuario);
@@ -242,18 +358,23 @@ export class ComunicadosService {
   /**
    * `DELETE /comunicados/:id` — soft delete.
    *
-   * A §5.4 manda também remover itens de agenda e resolver conflitos abertos
-   * quando o comunicado estava publicado. Agenda é a tarefa 5 e conflitos a 7;
-   * até lá, isto só marca `deletadoEm`.
+   * Estando publicado, também sai das agendas (§5.4). Resolver os conflitos
+   * abertos, que a mesma linha da §5.4 pede, é da tarefa 7.
    */
   async excluir(id: string, usuario: UsuarioAutenticado): Promise<void> {
     const atual = await this.carregarParaEscrita(id);
 
     this.politica.garantirPodeEditar(atual, usuario);
 
-    await this.prisma.comunicado.update({
-      where: { id },
-      data: { deletadoEm: this.relogio.agora() },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.comunicado.update({
+        where: { id },
+        data: { deletadoEm: this.relogio.agora() },
+      });
+
+      if (atual.status === StatusComunicado.PUBLICADO) {
+        await this.fanOut.limpar(id, tx);
+      }
     });
   }
 
@@ -528,15 +649,7 @@ export class ComunicadosService {
       anoLetivo,
       inicioExibicao: { lte: agora },
       fimExibicao: { gte: agora },
-      segmentos: {
-        some: {
-          AND: [
-            { OR: [{ cursoId: null }, { cursoId: matricula.cursoId }] },
-            { OR: [{ serie: null }, { serie: matricula.serie }] },
-            { OR: [{ turno: null }, { turno: matricula.turno }] },
-          ],
-        },
-      },
+      segmentos: this.segmentacao.segmentosQueAlcancam(matricula),
     };
   }
 }

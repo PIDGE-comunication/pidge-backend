@@ -48,16 +48,20 @@ export async function subirAplicacao(): Promise<Ambiente> {
 /**
  * Cria um usuário direto no banco, já com a senha trocada — contas feitas pela
  * API nascem com `precisaTrocarSenha`, o que barraria as rotas protegidas.
+ *
+ * `matricula` é o login do aluno; para gestão fica nula.
  */
 export async function criarUsuario(
   prisma: PrismaService,
   email: string,
   papel: Papel,
+  matricula?: string,
 ): Promise<string> {
   const usuario = await prisma.usuario.create({
     data: {
       nome: `Usuário ${papel}`,
       email,
+      matricula: matricula ?? null,
       senhaHash: await argon2.hash(SENHA_DE_TESTE),
       papel,
       precisaTrocarSenha: false,
@@ -68,14 +72,15 @@ export async function criarUsuario(
   return usuario.id;
 }
 
+/** `identificador` é e-mail para a gestão e matrícula para o aluno. */
 export async function autenticar(
   servidor: App,
-  email: string,
+  identificador: string,
   senha = SENHA_DE_TESTE,
 ): Promise<string> {
   const resposta = await request(servidor)
     .post('/api/v1/auth/login')
-    .send({ email, senha })
+    .send({ identificador, senha })
     .expect(200);
 
   return (resposta.body as { accessToken: string }).accessToken;
@@ -102,6 +107,8 @@ export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
       OR: [
         { email: { contains: SUFIXO_DE_TESTE } },
         { nome: { startsWith: 'E2E ' } },
+        // Aluno de teste pode não ter e-mail: o login dele é a matrícula.
+        { matricula: { startsWith: 'ZZ' } },
       ],
     },
   });

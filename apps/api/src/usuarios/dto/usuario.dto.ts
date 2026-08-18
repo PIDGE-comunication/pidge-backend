@@ -65,9 +65,19 @@ export class CriarUsuarioDto extends DadosDeAluno {
   @MaxLength(150)
   nome!: string;
 
+  /**
+   * Login e contato da gestão, e por isso obrigatório para ela. Opcional para
+   * aluno: a escola não tem caixa postal para dar a ele, e o login dele é a
+   * matrícula. Quem tiver e-mail pode informar — vale como contato e como
+   * segunda forma de entrar.
+   */
+  @ValidateIf(
+    (dto: { papel: Papel; email?: unknown }) =>
+      dto.papel !== Papel.ALUNO || dto.email !== undefined,
+  )
   @Transform(minusculo)
   @IsEmail({}, { message: 'Informe um e-mail válido.' })
-  email!: string;
+  email?: string;
 
   @IsEnum(Papel, { message: 'Papel inválido.' })
   papel!: Papel;

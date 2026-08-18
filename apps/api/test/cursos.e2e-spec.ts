@@ -170,11 +170,11 @@ describe('Cursos (e2e)', () => {
         amb.prisma,
         'e2e.cursos.aluno@pidge.test',
         Papel.ALUNO,
+        'ZZ9001',
       );
       await amb.prisma.perfilAluno.create({
         data: {
           usuarioId: alunoId,
-          matricula: 'ZZ9001',
           anoLetivo: 2026,
           cursoId: curso.id,
           serie: Serie.PRIMEIRO,

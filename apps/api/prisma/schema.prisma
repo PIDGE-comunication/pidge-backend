@@ -3,6 +3,9 @@
 // Os nomes físicos em snake_case seguem o SQL da seção 6.2 da especificação.
 //
 // Divergências da seção 3, todas aprovadas antes da primeira migration:
+//  0. Login (17/08/2026): a matrícula subiu para Usuario, única e para sempre,
+//     e o e-mail virou opcional. O aluno entra pela matrícula; a escola não tem
+//     e-mail para dar a ele e o do Centro Paula Souza não é utilizável.
 //  1. Ano letivo (§10, item 2): PerfilAluno passa a ter uma linha por ano.
 //  2. Anexo.comunicadoId é nulável, para permitir o upload órfão da §5.5.
 //  3. solicitante, revisor e resolvidoPor viraram relações reais com Usuario.
@@ -134,9 +137,20 @@ model EntregaPendente {
 }
 
 model Usuario {
-  id                 String    @id @default(uuid())
-  nome               String
-  email              String    @unique
+  id   String @id @default(uuid())
+  nome String
+
+  /// Login da gestão. Nulo é permitido porque a escola não tem caixa postal
+  /// para aluno: quem entra por matrícula não precisa de e-mail. O Postgres
+  /// aceita vários NULL sob um índice único.
+  email String? @unique
+
+  /// Login do aluno, e identidade dele para sempre — nunca reaproveitada por
+  /// outra pessoa. Fica aqui, e não em PerfilAluno, porque identifica a pessoa
+  /// e não a enturmação do ano: o mesmo número acompanha o aluno em 2026 e em
+  /// 2027, e um índice único em PerfilAluno impediria a rematrícula.
+  matricula String? @unique
+
   senhaHash          String    @map("senha_hash")
   papel              Papel
   ativo              Boolean   @default(true)
@@ -176,7 +190,6 @@ model PerfilAluno {
   id        String  @id @default(uuid())
   usuarioId String  @map("usuario_id")
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  matricula String
   anoLetivo Int     @map("ano_letivo")
   cursoId   String  @map("curso_id")
   curso     Curso   @relation(fields: [cursoId], references: [id])
@@ -184,7 +197,6 @@ model PerfilAluno {
   turno     Turno
 
   @@unique([usuarioId, anoLetivo])
-  @@unique([matricula, anoLetivo])
   @@index([anoLetivo, cursoId, serie, turno])
   @@map("perfil_aluno")
 }

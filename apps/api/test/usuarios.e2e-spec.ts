@@ -1,4 +1,4 @@
-import { Papel, Serie, Turno } from '@prisma/client';
+﻿import { Papel, Serie, Turno } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
 
@@ -43,11 +43,17 @@ describe('Usuários (e2e)', () => {
     await amb.app.close();
   });
 
-  /** Remove o que cada teste criou, preservando os dois usuários fixos. */
+  /**
+   * Remove o que cada teste criou, preservando os dois usuários fixos.
+   * Aluno de teste pode não ter e-mail, então a matrícula também é varrida.
+   */
   async function limparCriados(): Promise<void> {
     await amb.prisma.usuario.deleteMany({
       where: {
-        email: { contains: '@pidge.test' },
+        OR: [
+          { email: { contains: '@pidge.test' } },
+          { matricula: { startsWith: 'ZZ' } },
+        ],
         NOT: { email: { in: [EMAIL_SA, EMAIL_ADMIN] } },
       },
     });
@@ -107,10 +113,10 @@ describe('Usuários (e2e)', () => {
       const { body } = await comoSa().query({ busca: '2026002' }).expect(200);
 
       expect(body.meta.total).toBe(1);
-      expect(body.dados[0].perfilAluno.matricula).toBe('2026002');
+      expect(body.dados[0].matricula).toBe('2026002');
     });
 
-    it('traz só a matrícula mais recente de cada aluno', async () => {
+    it('traz só a enturmação mais recente de cada aluno', async () => {
       const { body } = await comoSa()
         .query({ papel: Papel.ALUNO, limite: 1 })
         .expect(200);
@@ -140,7 +146,7 @@ describe('Usuários (e2e)', () => {
       const login = await request(amb.servidor)
         .post('/api/v1/auth/login')
         .send({
-          email: 'e2e.novo.gestor@pidge.test',
+          identificador: 'e2e.novo.gestor@pidge.test',
           senha: body.senhaProvisoria,
         })
         .expect(200);
@@ -148,7 +154,7 @@ describe('Usuários (e2e)', () => {
       expect(login.body.trocaSenhaObrigatoria).toBe(true);
     });
 
-    it('cria aluno com a matrícula do ano', async () => {
+    it('cria aluno com matrícula na conta e enturmação no ano', async () => {
       const { body } = await request(amb.servidor)
         .post(BASE)
         .set('Authorization', `Bearer ${tokenSa}`)
@@ -164,14 +170,53 @@ describe('Usuários (e2e)', () => {
         })
         .expect(201);
 
+      expect(body.usuario.matricula).toBe('ZZ7001');
       expect(body.usuario.perfisAluno).toHaveLength(1);
       expect(body.usuario.perfisAluno[0]).toMatchObject({
-        matricula: 'ZZ7001',
         anoLetivo: ANO,
         serie: Serie.SEGUNDO,
         turno: Turno.TARDE,
         curso: { sigla: 'ZZU' },
       });
+    });
+
+    it('cria aluno sem e-mail: o login dele é a matrícula', async () => {
+      const { body } = await request(amb.servidor)
+        .post(BASE)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({
+          nome: 'E2E Aluno Sem Email',
+          papel: Papel.ALUNO,
+          matricula: 'ZZ7003',
+          cursoId,
+          serie: Serie.PRIMEIRO,
+          turno: Turno.MANHA,
+          anoLetivo: ANO,
+        })
+        .expect(201);
+
+      expect(body.usuario.email).toBeNull();
+      expect(body.usuario.matricula).toBe('ZZ7003');
+
+      const login = await request(amb.servidor)
+        .post('/api/v1/auth/login')
+        .send({ identificador: 'ZZ7003', senha: body.senhaProvisoria })
+        .expect(200);
+
+      expect(login.body.usuario.nome).toBe('E2E Aluno Sem Email');
+
+      // Sem @pidge.test no e-mail, a limpeza por e-mail não pega esta conta.
+      await amb.prisma.usuario.delete({
+        where: { id: body.usuario.id as string },
+      });
+    });
+
+    it('gestão continua exigindo e-mail', async () => {
+      await request(amb.servidor)
+        .post(BASE)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({ nome: 'E2E Gestor Sem Email', papel: Papel.ADMIN })
+        .expect(400);
     });
 
     it('exige os dados de matrícula quando o papel é ALUNO', async () => {
@@ -198,7 +243,7 @@ describe('Usuários (e2e)', () => {
       expect(body).toMatchObject({ codigo: 'EMAIL_EM_USO' });
     });
 
-    it('recusa matrícula repetida no mesmo ano letivo', async () => {
+    it('recusa matrícula que já pertence a outra pessoa', async () => {
       const { body } = await request(amb.servidor)
         .post(BASE)
         .set('Authorization', `Bearer ${tokenSa}`)
@@ -290,12 +335,12 @@ describe('Usuários (e2e)', () => {
 
       await request(amb.servidor)
         .post('/api/v1/auth/login')
-        .send({ email: 'e2e.reset@pidge.test', senha: SENHA_DE_TESTE })
+        .send({ identificador: 'e2e.reset@pidge.test', senha: SENHA_DE_TESTE })
         .expect(401);
 
       const login = await request(amb.servidor)
         .post('/api/v1/auth/login')
-        .send({ email: 'e2e.reset@pidge.test', senha: body.senhaProvisoria })
+        .send({ identificador: 'e2e.reset@pidge.test', senha: body.senhaProvisoria })
         .expect(200);
 
       expect(login.body.trocaSenhaObrigatoria).toBe(true);
@@ -318,7 +363,7 @@ describe('Usuários (e2e)', () => {
 
       const { body } = await request(amb.servidor)
         .post('/api/v1/auth/login')
-        .send({ email: 'e2e.status@pidge.test', senha: SENHA_DE_TESTE })
+        .send({ identificador: 'e2e.status@pidge.test', senha: SENHA_DE_TESTE })
         .expect(403);
 
       expect(body).toMatchObject({ codigo: 'CONTA_DESATIVADA' });
@@ -470,7 +515,7 @@ describe('Usuários (e2e)', () => {
         include: { perfisAluno: true },
       });
       expect(criado.precisaTrocarSenha).toBe(true);
-      expect(criado.perfisAluno[0].matricula).toBe('ZZ8001');
+      expect(criado.matricula).toBe('ZZ8001');
     });
 
     it('é idempotente: reimportar conta como ignorado', async () => {
@@ -542,10 +587,8 @@ describe('Usuários (e2e)', () => {
         [2026, Serie.PRIMEIRO],
         [2027, Serie.SEGUNDO],
       ]);
-      // A matrícula acompanha a pessoa, não o ano.
-      expect(new Set(usuario.perfisAluno.map((p) => p.matricula))).toEqual(
-        new Set(['ZZ8100']),
-      );
+      // A matrícula acompanha a pessoa, não o ano — por isso mora na conta.
+      expect(usuario.matricula).toBe('ZZ8100');
     });
 
     it('repetência: mesma série no ano seguinte', async () => {
@@ -606,7 +649,7 @@ describe('Usuários (e2e)', () => {
         `E2E Bom,e2e.bom@pidge.test,ALUNO,ZZ8020,ZZU,PRIMEIRO,MANHA,${ANO}`,
         `E2E Curso Errado,e2e.ruim1@pidge.test,ALUNO,ZZ8021,NAOEXISTE,PRIMEIRO,MANHA,${ANO}`,
         `E2E Serie Errada,e2e.ruim2@pidge.test,ALUNO,ZZ8022,ZZU,QUARTO,MANHA,${ANO}`,
-        `E2E Sem Email,,ALUNO,ZZ8023,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Gestor Sem Email,,ADMIN,,,,,`,
       ].join('\n');
 
       const { body } = await request(amb.servidor)
@@ -625,7 +668,27 @@ describe('Usuários (e2e)', () => {
       expect(body.erros[2].motivo).toContain('email');
     });
 
-    it('pega e-mail duplicado dentro do próprio arquivo', async () => {
+    it('importa aluno sem e-mail: o login dele é a matrícula', async () => {
+      const csv = [
+        cabecalho,
+        `E2E Sem Email,,ALUNO,ZZ8023,ZZU,PRIMEIRO,MANHA,${ANO}`,
+      ].join('\n');
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(csv), 'alunos.csv')
+        .expect(201);
+
+      expect(body).toMatchObject({ criados: 1, erros: [] });
+
+      const criado = await amb.prisma.usuario.findUniqueOrThrow({
+        where: { matricula: 'ZZ8023' },
+      });
+      expect(criado.email).toBeNull();
+    });
+
+    it('e-mail já usado por outra matrícula vira erro de linha', async () => {
       const csv = [
         cabecalho,
         `E2E Dup A,e2e.dup@pidge.test,ALUNO,ZZ8030,ZZU,PRIMEIRO,MANHA,${ANO}`,
@@ -639,7 +702,25 @@ describe('Usuários (e2e)', () => {
         .expect(201);
 
       expect(body.criados).toBe(1);
-      expect(body.ignorados).toBe(1);
+      expect(body.erros).toHaveLength(1);
+      expect(body.erros[0]).toMatchObject({ linha: 3 });
+      expect(body.erros[0].motivo).toContain('ZZ8030');
+    });
+
+    it('a mesma matrícula duas vezes no arquivo é ignorada na segunda', async () => {
+      const csv = [
+        cabecalho,
+        `E2E Mesma A,,ALUNO,ZZ8035,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Mesma B,,ALUNO,ZZ8035,ZZU,PRIMEIRO,MANHA,${ANO}`,
+      ].join('\n');
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(csv), 'alunos.csv')
+        .expect(201);
+
+      expect(body).toMatchObject({ criados: 1, ignorados: 1, erros: [] });
     });
 
     it('importa XLSX igual ao CSV', async () => {
@@ -757,7 +838,7 @@ describe('Usuários (e2e)', () => {
       for (let i = 0; i < 3; i += 1) {
         await request(amb.servidor)
           .post('/api/v1/auth/senha/esqueci')
-          .send({ email: 'e2e.esqueci@pidge.test' })
+          .send({ identificador: 'e2e.esqueci@pidge.test' })
           .expect(202);
       }
 

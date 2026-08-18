@@ -11,6 +11,8 @@ Pidge (Plataforma Integrada de Divulgação e Gestão Escolar) é um sistema de 
 
 **Não existe cadastro público.** Todas as contas — inclusive as de aluno — são criadas pelo Super Admin. O aluno apenas recebe credenciais e faz login.
 
+**O aluno entra pela matrícula, não por e-mail** (decidido em 17/08/2026). A escola é uma ETEC e não tem caixa postal para dar ao aluno; o e-mail do Centro Paula Souza também não é utilizável para envio. A matrícula é única na escola, acompanha a pessoa para sempre e mora em `Usuario`. O e-mail continua sendo o login da gestão e é opcional para o aluno.
+
 ### 1.1 Papéis
 
 | Papel | Descrição |
@@ -84,7 +86,8 @@ enum StatusSolicitacao{ PENDENTE APROVADA RECUSADA CANCELADA }
 model Usuario {
   id            String   @id @default(uuid())
   nome          String
-  email         String   @unique
+  email         String?  @unique   // login da gestão; nulo no aluno
+  matricula     String?  @unique   // login do aluno; única na escola, para sempre
   senhaHash     String
   papel         Papel
   ativo         Boolean  @default(true)
@@ -103,11 +106,13 @@ model Usuario {
   @@index([papel, ativo])
 }
 
+// Uma linha por aluno POR ANO LETIVO (§10, item 2). Guarda a enturmação, não a
+// matrícula: essa subiu para Usuario, porque identifica a pessoa e não o ano.
 model PerfilAluno {
   id        String @id @default(uuid())
-  usuarioId String @unique
+  usuarioId String
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  matricula String  @unique
+  anoLetivo Int
   cursoId   String
   curso     Curso   @relation(fields: [cursoId], references: [id])
   serie     Serie
@@ -298,6 +303,24 @@ model LogAuditoria {
 | `DISPENSA_NAO_PERMITIDA` | 422 | Tentativa de desmarcar obrigatório via `DELETE /agenda` |
 | `SEGMENTO_VAZIO` | 422 | Segmentação não atinge nenhum aluno |
 | `JANELA_INVALIDA` | 422 | `fim <= inicio` ou evento fora da janela de exibição |
+| `USUARIO_NAO_ENCONTRADO` | 404 | Id de usuário inexistente ou já excluído |
+| `CURSO_NAO_ENCONTRADO` | 404 | Id de curso inexistente |
+| `COMUNICADO_NAO_ENCONTRADO` | 404 | Comunicado inexistente ou já excluído |
+| `ANO_LETIVO_NAO_ENCONTRADO` | 404 | Ano letivo não cadastrado |
+| `EMAIL_EM_USO` | 409 | Outro usuário já usa o e-mail |
+| `MATRICULA_EM_USO` | 409 | Matrícula repetida no mesmo ano letivo |
+| `CURSO_DUPLICADO` | 409 | Nome ou sigla de curso repetidos; `detalhes.campo` diz qual |
+| `CURSO_COM_ALUNOS` | 409 | `DELETE /cursos/:id` com matrículas vinculadas |
+| `ANO_LETIVO_DUPLICADO` | 409 | Ano letivo já cadastrado |
+| `ANO_LETIVO_NAO_CONFIGURADO` | 409 | Nenhum ano letivo marcado como corrente |
+| `PLANILHA_INVALIDA` | 422 | Arquivo de importação ilegível ou em formato não aceito |
+| `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado |
+
+As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
+não tinha como responder "curso com alunos vinculados", "e-mail já cadastrado"
+nem "id não existe" com os códigos originais. `POST /anos-letivos` com janela
+invertida e as cinco validações da §5.4.1 continuam reusando `JANELA_INVALIDA` e
+`SEGMENTO_VAZIO` — só se cria código novo quando a tabela realmente não cobre.
 
 ---
 
@@ -309,12 +332,12 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| POST | `/auth/login` | público | `{ email, senha }` → `{ accessToken, usuario }` + cookie de refresh. Se `precisaTrocarSenha`, retorna `{ ..., trocaSenhaObrigatoria: true }`. |
+| POST | `/auth/login` | público | `{ identificador, senha }` → `{ accessToken, usuario }` + cookie de refresh. `identificador` é o e-mail da gestão ou a **matrícula** do aluno. Se `precisaTrocarSenha`, retorna `{ ..., trocaSenhaObrigatoria: true }`. |
 | POST | `/auth/refresh` | cookie | Rotaciona o refresh token e devolve novo access token. |
 | POST | `/auth/logout` | autenticado | Revoga o refresh token atual. |
 | GET | `/auth/eu` | autenticado | Perfil do usuário logado + permissões efetivas. Usar no layout do Next. |
 | POST | `/auth/trocar-senha` | autenticado | `{ senhaAtual, novaSenha }`. Zera `precisaTrocarSenha`. |
-| POST | `/auth/senha/esqueci` | público | `{ email }`. Sempre responde 202 (não vaza existência de conta). |
+| POST | `/auth/senha/esqueci` | público | `{ identificador }`, o mesmo do login. Sempre responde 202 (não vaza existência de conta). Cai na fila do Super Admin: não há envio de e-mail. |
 | POST | `/auth/senha/redefinir` | público | `{ token, novaSenha }` |
 
 ### 5.2 Usuários — `/usuarios` (SA)
@@ -323,8 +346,8 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 |---|---|---|---|
 | GET | `/usuarios` | SA | Filtros: `papel`, `cursoId`, `serie`, `turno`, `ativo`, `busca`, paginação. |
 | GET | `/usuarios/:id` | SA | Detalhe + perfil de aluno quando houver. |
-| POST | `/usuarios` | SA | Cria conta. Para `ALUNO`, exige `matricula, cursoId, serie, turno`. Gera senha provisória. |
-| POST | `/usuarios/importar` | SA | Upload CSV/XLSX em lote. Retorna `{ criados, ignorados, erros: [{ linha, motivo }] }`. **Rota crítica** — é como a escola inteira entra no sistema. |
+| POST | `/usuarios` | SA | Cria conta. Para `ALUNO`, exige `matricula, cursoId, serie, turno, anoLetivo` e o `email` é opcional; para gestão, o `email` é obrigatório. Gera senha provisória. |
+| POST | `/usuarios/importar` | SA | Upload CSV/XLSX em lote. Retorna `{ criados, matriculados, ignorados, erros: [{ linha, motivo }] }`. **Rota crítica** — é como a escola inteira entra no sistema. |
 | GET | `/usuarios/importar/modelo` | SA | Baixa o CSV modelo. |
 | PATCH | `/usuarios/:id` | SA | Atualiza nome, curso, série, turno. |
 | PATCH | `/usuarios/:id/credenciais` | SA | Altera e-mail/login. Invalida sessões ativas. |
@@ -359,6 +382,11 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 | POST | `/comunicados/:id/duplicar` | AD/GR | Cria rascunho a partir de um existente. |
 | POST | `/comunicados/verificar-conflitos` | AD/GR | **Dry-run.** Body igual ao de criação (+ `comunicadoId?` ao editar). Retorna conflitos potenciais sem persistir nada. Chamar em `onBlur` dos campos de data/segmento. |
 | GET | `/comunicados/:id/conflitos` | AD/GR/SA | Conflitos abertos e resolvidos daquele comunicado. |
+
+`matriculados` são as contas que já existiam e ganharam matrícula no ano
+informado. É o que faz a virada de ano funcionar: sem esse quarto contador,
+reimportar a escola em 2027 marcaria todo mundo como `ignorados` e não criaria
+matrícula nenhuma.
 
 #### 5.4.1 Corpo de `POST /comunicados`
 
@@ -676,14 +704,30 @@ src/
 
 ---
 
-## 10. Pontos em aberto — decidir antes de implementar
+## 10. Pontos em aberto — **todos decididos em 17/08/2026**
 
-1. **Alunos com dois cursos ou turno misto?** O modelo atual assume 1 curso + 1 série + 1 turno por aluno. Se houver contraturno, `PerfilAluno` precisa virar N:N.
-2. **Ano letivo.** Não há campo de ano/período. Na virada de 2026 para 2027 os alunos sobem de série e os comunicados antigos ficam com público-alvo histórico incorreto. Sugestão: adicionar `anoLetivo Int` em `PerfilAluno` e `Comunicado`, com filtro implícito pelo ano corrente.
-3. **E-mail transacional.** A redefinição de senha e as notificações pressupõem envio de e-mail. Se não houver provedor, o Super Admin precisa entregar a senha provisória manualmente — nesse caso, `POST /auth/senha/esqueci` vira uma solicitação que aparece na fila do SA.
-4. **Notificações em tempo real.** As rotas acima são polling (`/notificacoes/contagem` a cada 60s). SSE ou WebSocket é uma evolução, não um requisito inicial.
-5. **Granularidade do conflito.** Hoje só detecta sobreposição de horário. Vale considerar conflito de *local* (duas coisas no mesmo espaço) como um segundo tipo.
-6. **Retenção de justificativas.** Justificativas de dispensa são texto livre escrito por menores de idade. Definir por quanto tempo ficam armazenadas e quem, além do autor e do SA, pode lê-las.
+1. **Alunos com dois cursos ou turno misto?** **Não há.** Um curso, uma série e
+   um turno por aluno por ano letivo. `PerfilAluno` continua 1:1 e não vira N:N.
+2. **Ano letivo.** **Resolvido, com uma correção de rumo.** Em vez do
+   `anoLetivo Int` solto em `PerfilAluno`, virou **histórico de matrícula**: uma
+   linha por aluno por ano. É o que faz repetência funcionar — o mesmo aluno
+   pode cursar o 1º ano em 2026 e de novo em 2027. O ano corrente é a tabela
+   `AnoLetivo`, virada pela secretaria em `/anos-letivos`, não variável de
+   ambiente. `Comunicado` também ganhou `anoLetivo`.
+3. **E-mail transacional.** **Não há provedor, e não haverá.** A escola é uma
+   ETEC e o e-mail é do Centro Paula Souza, em Microsoft 365 com SPF `-all`: o
+   servidor da escola não pode enviar como `@cps.sp.gov.br`. A entrega é pela
+   fila do Super Admin (`GET /usuarios/entregas-pendentes`), em mãos.
+   Consequência decidida em 17/08/2026: **o login do aluno é a matrícula**, e
+   o e-mail dele é opcional em toda parte — cadastro, importação e resposta da
+   API. Nenhum fluxo do sistema depende de enviar mensagem.
+4. **Notificações em tempo real.** **Polling**, `/notificacoes/contagem` a cada
+   60s. SSE e WebSocket ficam fora do escopo.
+5. **Granularidade do conflito.** **Só sobreposição de horário.** Conflito de
+   local não será detectado.
+6. **Retenção de justificativas.** **Sem prazo de expurgo.** Ficam armazenadas
+   indefinidamente e são legíveis apenas pelo autor do comunicado e pelo Super
+   Admin — ninguém mais, em nenhuma listagem.
 
 ---
 
@@ -695,6 +739,8 @@ src/
 4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`
 5. Publicação + fan-out de agenda (sem conflito ainda)
 6. `agenda` do aluno + dispensas
+6b. `uploads` (§5.5) — decidido em 17/08/2026 que entra logo depois da agenda e
+    antes dos conflitos. Não tinha passo próprio nesta lista.
 7. `conflitos` (detecção, dry-run, publicação forçada, reavaliação)
 8. `autorizacoes` do grêmio
 9. `notificacoes` + `auditoria` + `dashboard`

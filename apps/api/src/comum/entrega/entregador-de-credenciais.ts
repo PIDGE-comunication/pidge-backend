@@ -2,16 +2,14 @@
  * Como uma credencial chega até a pessoa.
  *
  * Existe para o resto do sistema não saber se o caminho é e-mail, SMS ou um
- * papel entregue pelo Super Admin. Hoje há uma única implementação, que escreve
- * no log — suficiente para desenvolvimento, inaceitável em produção.
- *
- * A decisão de §10 item 3 foi e-mail transacional; falta escolher o provedor.
- * Ver docs/pendencias-tecnicas.md, item 2.
+ * papel entregue pelo Super Admin. Hoje só há a fila do SA (§10, item 3): não
+ * existe provedor de envio, e o aluno em geral não tem e-mail nenhum.
  */
 export interface DestinatarioDeCredencial {
   usuarioId: string;
   nome: string;
-  email: string;
+  /** Nulo no aluno, que entra pela matrícula e não tem caixa postal. */
+  email: string | null;
 }
 
 export interface EntregadorDeCredenciais {

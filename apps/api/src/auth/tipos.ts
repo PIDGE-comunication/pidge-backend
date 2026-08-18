@@ -16,14 +16,16 @@ export interface PayloadDoToken {
 export interface UsuarioAutenticado {
   id: string;
   nome: string;
-  email: string;
+  /** Login e contato da gestão. Nulo no aluno, que entra pela matrícula. */
+  email: string | null;
+  /** Login do aluno. Nulo em quem não é aluno. */
+  matricula: string | null;
   papel: Papel;
   precisaTrocarSenha: boolean;
 }
 
-/** Matrícula do ano corrente, presente apenas quando o usuário é ALUNO. */
+/** Enturmação do ano corrente, presente apenas quando o usuário é ALUNO. */
 export interface PerfilDoAluno {
-  matricula: string;
   anoLetivo: number;
   serie: Serie;
   turno: Turno;
@@ -33,7 +35,8 @@ export interface PerfilDoAluno {
 export interface UsuarioDaResposta {
   id: string;
   nome: string;
-  email: string;
+  email: string | null;
+  matricula: string | null;
   papel: Papel;
   precisaTrocarSenha: boolean;
   perfilAluno: PerfilDoAluno | null;

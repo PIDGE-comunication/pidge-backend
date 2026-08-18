@@ -3,7 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-08-17 · commit `fb7402f` · branch `main`
+**Última atualização:** 2026-08-17 · branch `main` · a tarefa 5 está na árvore
+de trabalho, ainda sem commit
 
 ---
 
@@ -39,8 +40,8 @@ Todos os comandos `npx prisma …` rodam **da raiz**, não de `apps/api` — o
 
 ```bash
 npm run build -w apps/api     # deve passar sem warning
-npm run test -w apps/api      # 172 unitários
-npm run test:e2e -w apps/api  # 127 e2e, exigem Postgres no ar
+npm run test -w apps/api      # 242 unitários
+npm run test:e2e -w apps/api  # 153 e2e, exigem Postgres no ar
 ```
 
 Os e2e rodam **em série** (`maxWorkers: 1`) porque compartilham o banco. Eles
@@ -49,12 +50,15 @@ lixo com e-mail `@pidge.test` e curso com sigla começando em `ZZ`.
 
 ### Contas do seed
 
-| Papel | E-mail | Senha |
+O login vai no campo `identificador`: e-mail para a gestão, **matrícula** para o
+aluno. Os alunos do seed nascem sem e-mail, como os da escola.
+
+| Papel | Identificador | Senha |
 |---|---|---|
 | `SUPER_ADMIN` | `super.admin@pidge.local` | `Pidge@2026` |
 | `ADMIN` | `admin@pidge.local` | `Pidge@2026` |
 | `GREMIO` | `gremio@pidge.local` | `Pidge@2026` |
-| `ALUNO` (30) | `2026001@aluno.pidge.local` … `2026030@…` | `Aluno@2026` |
+| `ALUNO` (30) | `2026001` … `2026030` | `Aluno@2026` |
 
 O aluno `2026001` nasce com `precisaTrocarSenha: true`, para exercitar o primeiro
 acesso. Os outros entram direto.
@@ -72,7 +76,7 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] **3. `usuarios` + `cursos` + importação em lote**
 - [x] **3.5. Ano letivo, virada de ano e fila de credenciais** *(não está na §11; nasceu das decisões da §10)*
 - [x] **4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`**
-- [ ] **5. Publicação + fan-out de agenda** *(sem conflito ainda)*
+- [x] **5. Publicação + fan-out de agenda** *(sem conflito ainda)*
 - [ ] **6. `agenda` do aluno + dispensas**
 - [ ] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [ ] **8. `autorizacoes` do grêmio**
@@ -139,9 +143,9 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [x] `PATCH /comunicados/:id`
 - [x] `DELETE /comunicados/:id`
 - [x] `POST /comunicados/:id/duplicar`
-- [ ] `POST /comunicados/:id/publicar` — **tarefa 5**
-- [ ] `POST /comunicados/:id/despublicar` — tarefa 5
-- [ ] `POST /comunicados/:id/arquivar` — tarefa 5
+- [x] `POST /comunicados/:id/publicar` — sem detecção de conflito ainda
+- [x] `POST /comunicados/:id/despublicar`
+- [x] `POST /comunicados/:id/arquivar`
 - [ ] `POST /comunicados/verificar-conflitos` — tarefa 7
 - [ ] `GET /comunicados/:id/conflitos` — tarefa 7
 
@@ -155,9 +159,9 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [ ] `/notificacoes` (§5.10) — tarefa 9
 - [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
 
-Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `agenda`,
-`auditoria`, `autorizacoes`, `conflitos`, `dashboard`, `notificacoes`,
-`uploads`.
+Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
+`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`, `uploads`. O `agenda`
+tem só o `FanOutService`; as rotas de `/agenda` são da tarefa 6.
 
 ---
 
@@ -181,6 +185,13 @@ ele antes.
       SPF `-all`. O servidor da escola **não pode** enviar como
       `@cps.sp.gov.br` — seria rejeitado, não só marcado como spam. Detalhes e a
       consulta de DNS estão em `docs/pendencias-tecnicas.md`, item 2.
+- [x] **O aluno entra pela matrícula; o e-mail dele é opcional.** Decorrência da
+      decisão acima: sem provedor de envio e sem caixa postal para o aluno, um
+      e-mail obrigatório só faria a secretaria inventar mil endereços. A
+      matrícula é única na escola, para sempre, e mora em `Usuario` — não em
+      `PerfilAluno`, senão a rematrícula da virada de ano esbarraria no índice
+      único. `POST /auth/login` e `/auth/senha/esqueci` recebem `identificador`,
+      não `email`. Ver `docs/pendencias-tecnicas.md`, item 2b.
 - [x] **Prisma fixado em 6.x.** O 7 removeu `url` do `datasource` e exige driver
       adapter; o schema da especificação não compila nele.
 - [x] **`Anexo.comunicadoId` é nulável** — a §5.5 cria o upload antes de
@@ -189,6 +200,22 @@ ele antes.
       preservar o histórico de solicitações canceladas e recusadas.
 - [x] **`Sessao` e `RedefinicaoDeSenha`** existem porque a §4 promete refresh
       revogável e a §5.1 promete redefinição por token.
+- [x] **Fan-out de agenda em escrita, nunca on-read.** É o que a §2.4 manda. A
+      sincronização é idempotente e só mexe em item `automatico: true`: o que o
+      aluno marcar por conta própria (tarefa 6) é dele. `despublicar` e `DELETE`
+      limpam a agenda inteira; `arquivar` mantém, porque a §5.4 pede histórico.
+- [x] **A agenda acompanha a transferência de turma.** `PATCH /usuarios/:id` que
+      mude curso, série ou turno refaz os obrigatórios daquele ano letivo.
+- [x] **Os 12 códigos de erro extras entraram na tabela 4.1.** Não existe mais
+      `CODIGOS_ADICIONAIS` nem `erros-adicionais.ts`: é uma constante só e um
+      arquivo só. Código novo entra na §4.1 **e** em `CODIGOS_DE_ERRO`, nessa
+      ordem — o teste quebra se faltar a classe.
+- [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
+      decisão. Nenhum deles exige mudança de schema.
+- [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
+      `comunicados` precisa do fan-out para publicar e `agenda` precisa da
+      segmentação para achar o público-alvo — sem separar, os dois módulos
+      ficariam em ciclo.
 - [x] **Política de senha:** mínimo de 8 caracteres, sem outra exigência.
 - [x] **`/auth/eu`, `/auth/logout` e `/auth/trocar-senha`** são liberadas para
       quem está com senha provisória. A leitura literal da tabela 4.1 prenderia o
@@ -198,20 +225,24 @@ ele antes.
 
 ## 6. Em aberto — **precisa de decisão do dono do projeto**
 
-- [ ] **Aprovar os dez códigos de erro fora da tabela 4.1.** É o item mais
-      urgente: são contrato com o frontend. Estão isolados em
-      `CODIGOS_ADICIONAIS` (`src/comum/erros/codigos-de-erro.ts`) e listados em
-      `docs/pendencias-tecnicas.md`, item 7.
-- [ ] **Refletir na especificação** o contador `matriculados` da importação.
-- [ ] **`POST /uploads` (§5.5) não existe** e a §11 não lhe dá um passo próprio.
-      O `anexosIds` do comunicado já valida e vincula anexo órfão, mas nada cria
-      anexo ainda. Decidir em que tarefa entra.
-- [ ] **Pedido ao CPS** para liberar envio de e-mail (registro no Entra ID com
-      `Mail.Send`, via Microsoft Graph). Se sair, é trocar o `useClass` do
-      `EntregaModule`. O sistema funciona sem isso.
-- [ ] **Itens 1, 4, 5 e 6 da §10** continuam sem decisão: aluno com dois cursos,
-      notificações em tempo real, conflito de local, e retenção de
-      justificativas.
+Sobrou pouco, e nada que trave código: em 17/08/2026 os pontos da §10 foram
+todos decididos, os códigos de erro entraram na tabela 4.1 e a transferência de
+turma passou a refazer a agenda. O que resta:
+
+- [ ] **Trocar a matrícula de alguém** (erro de digitação da secretaria) hoje só
+      pelo banco: `PATCH /usuarios/:id/credenciais` só mexe no e-mail. Como a
+      matrícula virou login, vale decidir se essa rota passa a aceitá-la.
+
+O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
+indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
+provedor, é implementar `EntregadorDeCredenciais` e trocar o `useClass` do
+`EntregaModule` — nada mais.
+- [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
+      nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
+      existir, varrer as escritas já feitas e acrescentar o log.
+- [ ] **`POST /uploads` (§5.5)** entra depois da agenda e antes dos conflitos
+      (§11, passo 6b). Ao começar, decidir onde o arquivo é gravado, o tamanho
+      máximo e os tipos aceitos.
 
 ---
 
@@ -221,9 +252,10 @@ Coisas que já morderam. Leia antes de mexer nas áreas correspondentes.
 
 1. **`OR: [{}]` no Prisma não casa com nada** — é o oposto de "todos". Segmento
    de escola inteira é `(null, null, null)` e produz cláusula vazia. Isso zerava
-   o caso mais comum do sistema. **Use sempre
-   `SegmentacaoService.filtroDeMatriculas`** em vez de remontar o filtro à mão —
-   o fan-out (tarefa 5) e a detecção de conflito (tarefa 7) vão precisar dele.
+   o caso mais comum do sistema. **Use sempre `SegmentacaoService`** em vez de
+   remontar o filtro à mão: `filtroDeMatriculas` para "que alunos este
+   comunicado alcança" e `segmentosQueAlcancam` para o caminho inverso. A
+   detecção de conflito (tarefa 7) vai precisar dos dois.
 2. **"Exatamente um ano letivo corrente" é garantido pelo service, não pelo
    banco.** Exigiria índice único parcial, que o Prisma não declara.
    `AnosLetivosService` é o único escritor autorizado da coluna `corrente`.
@@ -237,7 +269,11 @@ Coisas que já morderam. Leia antes de mexer nas áreas correspondentes.
    (`ComunicadoPolicyService`). Toda regra depende do recurso já carregado; um
    guard exigiria buscar o comunicado duas vezes por requisição. É divergência
    de forma, não de efeito. O caminho de refatoração está documentado.
-6. **`exceljs` traz `uuid@8.3.2`, que tem advisory moderado.** Não é alcançável
+6. **Aluno pode não ter e-mail.** `Usuario.email` é nulável e a limpeza dos
+   testes varre também `matricula` começando em `ZZ` — filtrar só por e-mail
+   deixa contas de aluno para trás e quebra o teste seguinte por matrícula
+   duplicada.
+7. **`exceljs` traz `uuid@8.3.2`, que tem advisory moderado.** Não é alcançável
    aqui: a falha exige o argumento `buf` em `uuid` v3/v5/v6, e o exceljs só chama
    `v4()` sem argumentos, num caminho de escrita que nunca executamos. Tentativa
    de `overrides` no npm não pegou.
@@ -270,17 +306,20 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo natural
 
-**Tarefa 5: publicação + fan-out de agenda.** O fluxo está descrito na §6.2 da
-especificação. As peças já prontas que ela consome:
+**Tarefa 6: `agenda` do aluno + dispensas (§5.8 e §6.4).** As peças prontas:
 
-- `ComunicadoStateService` — a tabela de transições da §6.1, com
-  `RASCUNHO → PUBLICADO` e `AUTORIZADO → PUBLICADO` já mapeadas.
-- `SegmentacaoService.resolverPublicoAlvo()` — devolve os ids dos alunos
-  atingidos, já filtrando por ano letivo e ignorando conta desativada.
-- `AnosLetivosService.anoCorrente()`.
+- `FanOutService` (`src/agenda/fan-out.service.ts`) — já materializa
+  `ItemAgenda` na publicação, já limpa em `despublicar`/`DELETE` e já replica
+  os obrigatórios vigentes para aluno matriculado depois (§2.4).
+- `SegmentacaoService.segmentosQueAlcancam()` — "que comunicados alcançam este
+  aluno", que é o recorte da agenda e do mural.
+- `UsuariosService.agendaDe()` — a visão de auditoria do Super Admin, que a
+  serialização da tarefa 6 precisa acompanhar.
 
-Nesta tarefa, a §6.2 pede **apenas** o caminho sem conflito (passos 1, 2, 4a e a
-transação do 4c sem o registro de `Conflito`). A detecção de conflito é a tarefa
-7. A §2.4 é explícita: fan-out em escrita, `ItemAgenda` com status `CONFIRMADO`
-para cada aluno do público-alvo, dentro de uma transação — **não** implemente
-fan-out on-read.
+O que falta na agenda: marcar e desmarcar `OPCIONAL` (`automatico: false`),
+dispensa justificada de `OBRIGATORIO` (§6.4, mínimo de 10 caracteres),
+`lidoEm`, e o export ICS.
+
+Depois dela vem a **tarefa 7 (conflitos)**, que fecha os passos 3, 4b e 4c da
+§6.2 — o `POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas
+hoje não há o que confirmar.

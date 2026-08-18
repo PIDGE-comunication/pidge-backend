@@ -15,6 +15,7 @@ import {
   UsuarioResumido,
 } from './tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
+import { FanOutService } from '../agenda/fan-out.service';
 import { AuthService } from '../auth/auth.service';
 import { SenhaService } from '../auth/senha.service';
 import {
@@ -22,7 +23,7 @@ import {
   EmailEmUso,
   MatriculaEmUso,
   UsuarioNaoEncontrado,
-} from '../comum/erros/erros-adicionais';
+} from '../comum/erros/erros-de-dominio';
 import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
@@ -34,6 +35,7 @@ const CAMPOS_DO_USUARIO = {
   id: true,
   nome: true,
   email: true,
+  matricula: true,
   papel: true,
   ativo: true,
   precisaTrocarSenha: true,
@@ -45,7 +47,6 @@ const CAMPOS_DO_USUARIO = {
 const PERFIL_COM_CURSO = {
   select: {
     id: true,
-    matricula: true,
     anoLetivo: true,
     serie: true,
     turno: true,
@@ -60,6 +61,7 @@ export class UsuariosService {
     private readonly prisma: PrismaService,
     private readonly senhas: SenhaService,
     private readonly auth: AuthService,
+    private readonly fanOut: FanOutService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -110,20 +112,19 @@ export class UsuariosService {
 
   /**
    * `POST /usuarios` — cria a conta com senha provisória.
-   * A senha volta na resposta porque o Super Admin precisa entregá-la; a
-   * entrega automática depende do provedor de e-mail ainda não escolhido.
+   * A senha volta na resposta porque o Super Admin precisa entregá-la em mãos:
+   * não há provedor de envio (§10, item 3).
    */
   async criar(
     dto: CriarUsuarioDto,
   ): Promise<{ usuario: UsuarioDetalhado; senhaProvisoria: string }> {
-    await this.garantirEmailLivre(dto.email);
+    if (dto.email !== undefined) {
+      await this.garantirEmailLivre(dto.email);
+    }
 
     if (dto.papel === Papel.ALUNO) {
       await this.garantirCursoExiste(this.exigir(dto.cursoId, 'cursoId'));
-      await this.garantirMatriculaLivre(
-        this.exigir(dto.matricula, 'matricula'),
-        this.exigir(dto.anoLetivo, 'anoLetivo'),
-      );
+      await this.garantirMatriculaLivre(this.exigir(dto.matricula, 'matricula'));
     }
 
     const senhaProvisoria = this.senhas.gerarSenhaProvisoria();
@@ -132,7 +133,8 @@ export class UsuariosService {
     const criado = await this.prisma.usuario.create({
       data: {
         nome: dto.nome,
-        email: dto.email,
+        email: dto.email ?? null,
+        matricula: dto.papel === Papel.ALUNO ? dto.matricula : null,
         senhaHash,
         papel: dto.papel,
         precisaTrocarSenha: true,
@@ -140,7 +142,6 @@ export class UsuariosService {
           dto.papel === Papel.ALUNO
             ? {
                 create: {
-                  matricula: this.exigir(dto.matricula, 'matricula'),
                   anoLetivo: this.exigir(dto.anoLetivo, 'anoLetivo'),
                   cursoId: this.exigir(dto.cursoId, 'cursoId'),
                   serie: this.exigir(dto.serie, 'serie'),
@@ -151,6 +152,15 @@ export class UsuariosService {
       },
       select: { ...CAMPOS_DO_USUARIO, perfisAluno: PERFIL_COM_CURSO },
     });
+
+    if (dto.papel === Papel.ALUNO) {
+      // Hook do aluno novo (§2.4): quem entra depois da publicação recebe os
+      // obrigatórios que ainda estão vigentes.
+      await this.fanOut.replicarObrigatoriosVigentes(
+        criado.id,
+        this.exigir(dto.anoLetivo, 'anoLetivo'),
+      );
+    }
 
     return { usuario: criado, senhaProvisoria };
   }
@@ -192,6 +202,11 @@ export class UsuariosService {
             turno: dto.turno,
           },
         });
+
+        // Turma nova é público-alvo novo: a agenda acompanha a transferência.
+        // Roda dentro da transação, e com o mesmo `tx`, para enxergar a
+        // matrícula recém-atualizada.
+        await this.fanOut.ressincronizarAluno(id, perfil.anoLetivo, tx);
       }
     });
 
@@ -266,7 +281,13 @@ export class UsuariosService {
           tipo: true,
           criadoEm: true,
           usuario: {
-            select: { id: true, nome: true, email: true, papel: true },
+            select: {
+              id: true,
+              nome: true,
+              email: true,
+              matricula: true,
+              papel: true,
+            },
           },
         },
         orderBy: { criadoEm: paginacao.ordem },
@@ -317,10 +338,11 @@ export class UsuariosService {
    *
    * Anonimiza o e-mail (§5.2) e desativa a conta, preservando os itens de
    * agenda para auditoria. A matrícula é mantida de propósito: apagá-la
-   * quebraria o histórico de quem participou de cada comunicado.
+   * quebraria o histórico de quem participou de cada comunicado, e liberá-la
+   * daria a outra pessoa o login de quem saiu.
    */
   async excluir(id: string): Promise<void> {
-    await this.buscar(id);
+    const atual = await this.buscar(id);
 
     const agora = this.relogio.agora();
 
@@ -329,7 +351,11 @@ export class UsuariosService {
       data: {
         deletadoEm: agora,
         ativo: false,
-        email: `excluido-${id}@${DOMINIO_DE_EXCLUIDO}`,
+        // Sem e-mail não há o que anonimizar: o aluno entra pela matrícula.
+        email:
+          atual.email === null
+            ? null
+            : `excluido-${id}@${DOMINIO_DE_EXCLUIDO}`,
       },
     });
 
@@ -340,8 +366,7 @@ export class UsuariosService {
    * `GET /usuarios/:id/agenda` — leitura de auditoria (§5.2).
    *
    * Devolve os itens crus, com o comunicado embutido. A serialização definitiva
-   * da agenda é do módulo `agenda` (tarefa 6) e as duas devem convergir; até o
-   * fan-out existir (tarefa 5), esta rota responde vazio para todo mundo.
+   * da agenda é do módulo `agenda` (tarefa 6) e as duas devem convergir.
    */
   async agendaDe(
     id: string,
@@ -401,11 +426,7 @@ export class UsuariosService {
 
     if (filtros.busca !== undefined && filtros.busca.length > 0) {
       const contem = { contains: filtros.busca, mode: Prisma.QueryMode.insensitive };
-      where.OR = [
-        { nome: contem },
-        { email: contem },
-        { perfisAluno: { some: { matricula: contem } } },
-      ];
+      where.OR = [{ nome: contem }, { email: contem }, { matricula: contem }];
     }
 
     return where;
@@ -422,19 +443,21 @@ export class UsuariosService {
     }
   }
 
-  private async garantirMatriculaLivre(
-    matricula: string,
-    anoLetivo: number,
-  ): Promise<void> {
-    const existente = await this.prisma.perfilAluno.findUnique({
-      where: { matricula_anoLetivo: { matricula, anoLetivo } },
+  /**
+   * A matrícula é única na escola inteira e para sempre, não por ano letivo:
+   * ela identifica a pessoa e é o login do aluno. Inclui contas já excluídas —
+   * reaproveitar o número de alguém daria a ele o login do antecessor.
+   */
+  private async garantirMatriculaLivre(matricula: string): Promise<void> {
+    const existente = await this.prisma.usuario.findUnique({
+      where: { matricula },
       select: { id: true },
     });
 
     if (existente !== null) {
       throw new MatriculaEmUso(
-        `A matrícula ${matricula} já está em uso no ano letivo de ${anoLetivo}.`,
-        { matricula, anoLetivo },
+        `A matrícula ${matricula} já pertence a outra pessoa.`,
+        { matricula },
       );
     }
   }

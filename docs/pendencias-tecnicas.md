@@ -124,6 +124,35 @@ da aplicação, o que significa que quem lê o log assume qualquer conta.
 
 ---
 
+## 2b. Login por matrícula — **resolvido**
+
+**Status:** decidido e implementado em 17/08/2026.
+
+O e-mail do CPS está descartado por tempo indeterminado, e nenhum provedor de
+envio será contratado. Como a escola também não tem caixa postal para dar ao
+aluno, usar e-mail como login obrigaria a secretaria a inventar mil endereços
+que ninguém lê. Então:
+
+- **`Usuario.matricula`**, única e nula para quem não é aluno, é o login do
+  aluno. Ela sobe de `PerfilAluno` porque identifica a **pessoa**, não a
+  enturmação do ano — um índice único em `PerfilAluno.matricula` impediria a
+  rematrícula na virada de ano, que é o mecanismo da repetência.
+- **`Usuario.email` virou nulável.** Obrigatório só para gestão. O Postgres
+  aceita vários `NULL` sob índice único.
+- **`POST /auth/login` e `/auth/senha/esqueci` recebem `identificador`**, não
+  `email`. Quem tem `@` é buscado por e-mail; o resto, por matrícula. São
+  campos distintos de propósito: um `OR` entre os dois deixaria alguém
+  descobrir matrícula alheia digitando-a no campo de e-mail.
+- **A importação identifica aluno pela matrícula**, não pelo e-mail. E-mail já
+  usado por outra matrícula é **erro de linha**, nunca troca silenciosa.
+- Migration `20260817183000_login_por_matricula` copia os dados antes de dropar
+  a coluna antiga, e só então cria o índice único.
+
+Pendência menor: `PATCH /usuarios/:id/credenciais` só troca e-mail. Trocar a
+matrícula de alguém — erro de digitação da secretaria — hoje exige banco.
+
+---
+
 ## 3. Rotas de gestão de sessão para o Super Admin
 
 **Status:** resolvido na tarefa 3.
@@ -231,34 +260,19 @@ e2e que confirme o 403 para usuário com `precisaTrocarSenha = true`.
 
 ---
 
-## 7. Códigos de erro fora da tabela 4.1
+## 7. Códigos de erro fora da tabela 4.1 — **resolvido**
 
-**Status:** implementados como proposta, **pendentes de aprovação**.
+**Status:** os doze códigos foram aprovados e **incorporados à tabela 4.1** da
+especificação em 17/08/2026.
 
-A tabela 4.1 não cobre nada do CRUD das §5.2 e §5.3 — não há como responder
-"curso com alunos vinculados → 409", que a própria §5.3 exige, nem "e-mail já
-cadastrado", nem "id não existe". Estes códigos foram criados em
-`CODIGOS_ADICIONAIS` (`src/comum/erros/codigos-de-erro.ts`), separados da
-tabela original para ela continuar auditável:
+`CODIGOS_ADICIONAIS` deixou de existir: há uma constante só,
+`CODIGOS_DE_ERRO`, com os 24 códigos, e um arquivo só de exceções,
+`erros-de-dominio.ts` (`erros-adicionais.ts` foi removido). O teste de
+`erros-de-dominio.spec.ts` continua exigindo uma classe por código da tabela,
+"sem sobra nem falta", agora sobre a lista inteira.
 
-| Código | HTTP | Quando |
-|---|---|---|
-| `USUARIO_NAO_ENCONTRADO` | 404 | id inexistente ou já excluído |
-| `CURSO_NAO_ENCONTRADO` | 404 | id de curso inexistente |
-| `EMAIL_EM_USO` | 409 | outro usuário ativo já usa o e-mail |
-| `MATRICULA_EM_USO` | 409 | matrícula repetida no mesmo ano letivo |
-| `CURSO_DUPLICADO` | 409 | nome ou sigla repetidos; `detalhes.campo` diz qual |
-| `CURSO_COM_ALUNOS` | 409 | `DELETE /cursos/:id` com matrículas vinculadas |
-| `PLANILHA_INVALIDA` | 422 | arquivo de importação ilegível ou em formato não aceito |
-| `ANO_LETIVO_NAO_ENCONTRADO` | 404 | ano letivo não cadastrado |
-| `ANO_LETIVO_DUPLICADO` | 409 | ano letivo já cadastrado |
-| `ANO_LETIVO_NAO_CONFIGURADO` | 409 | nenhum ano marcado como corrente |
-| `COMUNICADO_NAO_ENCONTRADO` | 404 | comunicado inexistente ou já excluído |
-| `ANEXO_INVALIDO` | 422 | anexo inexistente ou já preso a outro comunicado |
-
-Nota: `POST /anos-letivos` com janela invertida reusa `JANELA_INVALIDA`, e as
-cinco validações da §5.4.1 reusam `JANELA_INVALIDA` e `SEGMENTO_VAZIO` — todos da
-tabela 4.1. Só se cria código novo quando a tabela realmente não cobre o caso.
+Quem precisar de um código novo: acrescente na §4.1 da especificação **e** em
+`CODIGOS_DE_ERRO`, nessa ordem. O teste quebra se faltar a classe.
 
 ---
 
@@ -281,6 +295,30 @@ conflito (tarefa 7) — deve usar `filtroDeMatriculas` em vez de remontar o filt
 
 **Decisão necessária:** aprovar, renomear ou incorporar à tabela 4.1 da
 especificação. São o contrato de erro com o frontend, então quanto antes melhor.
+
+---
+
+## 10. Fan-out de agenda: as leituras que a §2.4 não fechava
+
+**Status:** implementado na tarefa 5; os três pontos foram confirmados em
+17/08/2026.
+
+1. **"Obrigatórios ainda vigentes"** (§2.4, hook do aluno novo) é *janela de
+   exibição não encerrada* (`fimExibicao >= agora`), não evento futuro. É o
+   mesmo recorte que decide o que o aluno vê no mural, então ele nunca recebe na
+   agenda algo que não consiga abrir.
+
+2. **Transferência de turma refaz a agenda.** `PATCH /usuarios/:id` que troque
+   curso, série ou turno chama `FanOutService.ressincronizarAluno`: o aluno
+   perde os obrigatórios da turma antiga e ganha os da nova, restrito ao ano
+   letivo daquela matrícula. Ano anterior é histórico e não se mexe.
+
+3. **`despublicar` zera `publicadoEm`.** A §5.4 só diz "volta a `RASCUNHO`,
+   limpa agendas". Manter a data faria um rascunho exibir data de publicação.
+
+Continua devendo: a §6.2 manda gravar `LogAuditoria` na publicação e o módulo de
+auditoria é da tarefa 9 — nenhuma escrita do sistema registra log ainda, então a
+publicação também não registra.
 
 ---
 

@@ -19,6 +19,7 @@ import {
   CriarComunicadoDto,
 } from './dto/comunicado.dto';
 import { ListarComunicadosDto } from './dto/listar-comunicados.dto';
+import { PublicarComunicadoDto } from './dto/publicar.dto';
 import type { ComunicadoDetalhado, ComunicadoResumido } from './tipos';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
@@ -93,5 +94,37 @@ export class ComunicadosController {
     @UsuarioAtual() usuario: UsuarioAutenticado,
   ): Promise<ComunicadoDetalhado> {
     return this.comunicados.duplicar(id, usuario);
+  }
+
+  /** Grêmio só passa daqui com o comunicado já AUTORIZADO (§5.4). */
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Post(':id/publicar')
+  @HttpCode(HttpStatus.OK)
+  async publicar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PublicarComunicadoDto,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.publicar(id, dto, usuario);
+  }
+
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Post(':id/despublicar')
+  @HttpCode(HttpStatus.OK)
+  async despublicar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.despublicar(id, usuario);
+  }
+
+  @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @Post(':id/arquivar')
+  @HttpCode(HttpStatus.OK)
+  async arquivar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<ComunicadoDetalhado> {
+    return this.comunicados.arquivar(id, usuario);
   }
 }

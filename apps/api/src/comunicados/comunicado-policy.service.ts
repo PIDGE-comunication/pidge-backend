@@ -3,7 +3,12 @@ import { Papel, Serie, StatusComunicado, Turno } from '@prisma/client';
 
 import { SegmentacaoService, Segmento } from './segmentacao.service';
 import { AnosLetivosService } from '../anos-letivos/anos-letivos.service';
-import { NaoEAutor, SemPermissao } from '../comum/erros/erros-de-dominio';
+import { permissoesDe } from '../auth/permissoes';
+import {
+  AguardandoAutorizacao,
+  NaoEAutor,
+  SemPermissao,
+} from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
@@ -82,6 +87,29 @@ export class ComunicadoPolicyService {
 
     if (comunicado.autorId !== usuario.id) {
       throw new NaoEAutor();
+    }
+  }
+
+  /**
+   * Quem pode publicar (§5.4: "AD, ou GR com `AUTORIZADO`").
+   *
+   * Quem não tem `publicarDireto` na matriz da §7 — hoje só o grêmio — precisa
+   * que o comunicado já esteja `AUTORIZADO`. Vem antes da checagem de
+   * transição: a tabela 4.1 é explícita em responder `AGUARDANDO_AUTORIZACAO`
+   * ao "grêmio tentando publicar sem aprovação", e não `TRANSICAO_INVALIDA`.
+   *
+   * A posse continua sendo de `garantirPodeEditar`; aqui só se decide o papel.
+   */
+  garantirPodePublicar(
+    comunicado: ComunicadoParaPolitica,
+    usuario: UsuarioAutenticado,
+  ): void {
+    if (permissoesDe(usuario.papel).publicarDireto) {
+      return;
+    }
+
+    if (comunicado.status !== StatusComunicado.AUTORIZADO) {
+      throw new AguardandoAutorizacao(undefined, { status: comunicado.status });
     }
   }
 

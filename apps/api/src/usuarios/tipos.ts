@@ -13,10 +13,9 @@ export interface CursoResumido {
   sigla: string;
 }
 
-/** Matrícula do aluno em um ano letivo. */
+/** Enturmação do aluno em um ano letivo. A matrícula fica na conta. */
 export interface MatriculaDoAluno {
   id: string;
-  matricula: string;
   anoLetivo: number;
   serie: Serie;
   turno: Turno;
@@ -26,7 +25,10 @@ export interface MatriculaDoAluno {
 interface UsuarioBase {
   id: string;
   nome: string;
-  email: string;
+  /** Login da gestão. Nulo no aluno, que entra pela matrícula. */
+  email: string | null;
+  /** Login do aluno, único na escola. Nulo em quem não é aluno. */
+  matricula: string | null;
   papel: Papel;
   ativo: boolean;
   precisaTrocarSenha: boolean;
@@ -35,12 +37,12 @@ interface UsuarioBase {
   atualizadoEm: Date;
 }
 
-/** Item de `GET /usuarios`: só a matrícula mais recente. */
+/** Item de `GET /usuarios`: só a enturmação mais recente. */
 export interface UsuarioResumido extends UsuarioBase {
   perfilAluno: MatriculaDoAluno | null;
 }
 
-/** `GET /usuarios/:id`: histórico completo, da matrícula mais nova para a mais velha. */
+/** `GET /usuarios/:id`: histórico completo, do ano mais novo para o mais velho. */
 export interface UsuarioDetalhado extends UsuarioBase {
   perfisAluno: MatriculaDoAluno[];
 }
@@ -56,7 +58,8 @@ export interface EntregaPendenteDaFila {
   usuario: {
     id: string;
     nome: string;
-    email: string;
+    email: string | null;
+    matricula: string | null;
     papel: Papel;
   };
 }

@@ -284,7 +284,6 @@ async function semearAlunos(cursos: Map<string, string>): Promise<number> {
 
     const sequencial = String(indice + 1).padStart(3, '0');
     const matricula = `${ANO_LETIVO}${sequencial}`;
-    const email = `${matricula}@aluno.pidge.local`;
     const nome = `${PRIMEIROS_NOMES[indice % PRIMEIROS_NOMES.length]} ${
       SOBRENOMES[indice % SOBRENOMES.length]
     }`;
@@ -293,12 +292,13 @@ async function semearAlunos(cursos: Map<string, string>): Promise<number> {
     // fluxo de primeiro acesso. Os demais entram direto.
     const precisaTrocarSenha = indice === 0;
 
+    // Sem e-mail, como a escola de verdade: o aluno entra pela matrícula.
     const usuario = await prisma.usuario.upsert({
-      where: { email },
+      where: { matricula },
       update: { nome, ativo: true },
       create: {
         nome,
-        email,
+        matricula,
         senhaHash,
         papel: Papel.ALUNO,
         precisaTrocarSenha,
@@ -306,15 +306,14 @@ async function semearAlunos(cursos: Map<string, string>): Promise<number> {
     });
 
     // A chave é (usuário, ano letivo): na virada de ano o aluno ganha uma
-    // matrícula nova em vez de ter esta sobrescrita.
+    // enturmação nova em vez de ter esta sobrescrita.
     await prisma.perfilAluno.upsert({
       where: {
         usuarioId_anoLetivo: { usuarioId: usuario.id, anoLetivo: ANO_LETIVO },
       },
-      update: { matricula, cursoId, serie, turno },
+      update: { cursoId, serie, turno },
       create: {
         usuarioId: usuario.id,
-        matricula,
         anoLetivo: ANO_LETIVO,
         cursoId,
         serie,

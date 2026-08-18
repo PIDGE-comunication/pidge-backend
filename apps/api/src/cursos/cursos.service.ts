@@ -6,7 +6,7 @@ import {
   CursoComAlunos,
   CursoDuplicado,
   CursoNaoEncontrado,
-} from '../comum/erros/erros-adicionais';
+} from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 
 /** Violação de constraint única no Postgres. */

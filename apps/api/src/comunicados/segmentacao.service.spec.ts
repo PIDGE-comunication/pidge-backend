@@ -95,6 +95,24 @@ describe('SegmentacaoService.publicosSeCruzam', () => {
   });
 });
 
+describe('SegmentacaoService.segmentosQueAlcancam', () => {
+  it('casa com segmento da dimensão certa e com o segmento "todos"', () => {
+    const filtro = servico.segmentosQueAlcancam(
+      seg(DS, Serie.PRIMEIRO, Turno.MANHA),
+    );
+
+    expect(filtro).toEqual({
+      some: {
+        AND: [
+          { OR: [{ cursoId: null }, { cursoId: DS }] },
+          { OR: [{ serie: null }, { serie: Serie.PRIMEIRO }] },
+          { OR: [{ turno: null }, { turno: Turno.MANHA }] },
+        ],
+      },
+    });
+  });
+});
+
 describe('SegmentacaoService.filtroDeMatriculas', () => {
   it('amarra o ano letivo e exige aluno ativo', () => {
     const filtro = servico.filtroDeMatriculas([ESCOLA_INTEIRA], 2026);

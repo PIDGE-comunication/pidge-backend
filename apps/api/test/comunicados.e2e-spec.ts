@@ -42,6 +42,8 @@ describe('Comunicados (e2e)', () => {
   let tokenAlunoFora: string;
   let cursoId: string;
   let adminId: string;
+  let alunoAlvoId: string;
+  let alunoForaId: string;
 
   beforeAll(async () => {
     amb = await subirAplicacao();
@@ -58,8 +60,18 @@ describe('Comunicados (e2e)', () => {
     await criarUsuario(amb.prisma, EMAIL_GREMIO, Papel.GREMIO);
 
     // Alvo: 3º ano tarde. Fora: 1º ano manhã. Mesmo curso.
-    await matricular(EMAIL_ALUNO_ALVO, 'ZZK9001', Serie.TERCEIRO, Turno.TARDE);
-    await matricular(EMAIL_ALUNO_FORA, 'ZZK9002', Serie.PRIMEIRO, Turno.MANHA);
+    alunoAlvoId = await matricular(
+      EMAIL_ALUNO_ALVO,
+      'ZZK9001',
+      Serie.TERCEIRO,
+      Turno.TARDE,
+    );
+    alunoForaId = await matricular(
+      EMAIL_ALUNO_FORA,
+      'ZZK9002',
+      Serie.PRIMEIRO,
+      Turno.MANHA,
+    );
 
     tokenSa = await autenticar(amb.servidor, EMAIL_SA);
     tokenAdmin = await autenticar(amb.servidor, EMAIL_ADMIN);
@@ -86,9 +98,9 @@ describe('Comunicados (e2e)', () => {
     serie: Serie,
     turno: Turno,
   ): Promise<string> {
-    const id = await criarUsuario(amb.prisma, email, Papel.ALUNO);
+    const id = await criarUsuario(amb.prisma, email, Papel.ALUNO, matricula);
     await amb.prisma.perfilAluno.create({
-      data: { usuarioId: id, matricula, anoLetivo: ANO, cursoId, serie, turno },
+      data: { usuarioId: id, anoLetivo: ANO, cursoId, serie, turno },
     });
     return id;
   }
@@ -111,13 +123,26 @@ describe('Comunicados (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send(corpoValido(extra));
 
-  /** Publica direto no banco: a rota de publicar é da tarefa 5. */
-  async function publicar(id: string): Promise<void> {
-    await amb.prisma.comunicado.update({
-      where: { id },
-      data: { status: StatusComunicado.PUBLICADO, publicadoEm: new Date() },
-    });
+  /** Obrigatório com evento dentro da janela de exibição — vai para a agenda. */
+  const OBRIGATORIO = {
+    nivel: NivelObrig.OBRIGATORIO,
+    inicioEvento: new Date(Date.now() + 3600_000).toISOString(),
+    fimEvento: new Date(Date.now() + 7200_000).toISOString(),
+  };
+
+  async function publicar(id: string, token = tokenAdmin): Promise<void> {
+    await request(amb.servidor)
+      .post(`${BASE}/${id}/publicar`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(200);
   }
+
+  const agendaDe = (comunicadoId: string) =>
+    amb.prisma.itemAgenda.findMany({
+      where: { comunicadoId },
+      orderBy: { criadoEm: 'asc' },
+    });
 
   describe('POST /segmentos/previa', () => {
     it('recusa aluno', async () => {
@@ -662,6 +687,321 @@ describe('Comunicados (e2e)', () => {
       expect(body.autor.email).toBe(EMAIL_GREMIO);
       expect(body.segmentos).toHaveLength(1);
       expect(body.segmentos[0].curso.sigla).toBe('ZZK');
+    });
+  });
+
+  describe('POST /comunicados/:id/publicar', () => {
+    it('marca PUBLICADO e grava a data de publicação', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/publicar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({})
+        .expect(200);
+
+      expect(body.status).toBe(StatusComunicado.PUBLICADO);
+      expect(body.publicadoEm).not.toBeNull();
+    });
+
+    it('OBRIGATORIO faz fan-out na agenda de quem está no alcance (§2.4)', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+
+      await publicar(id);
+
+      const itens = await agendaDe(id);
+      expect(itens).toHaveLength(1);
+      expect(itens[0]).toMatchObject({
+        alunoId: alunoAlvoId,
+        status: 'CONFIRMADO',
+        automatico: true,
+        dispensadoEm: null,
+      });
+    });
+
+    it('INFORMATIVO e OPCIONAL não entram na agenda (§2.3)', async () => {
+      for (const nivel of [NivelObrig.INFORMATIVO, NivelObrig.OPCIONAL]) {
+        const criado = await criarComo(tokenAdmin, { nivel }).expect(201);
+        const id = criado.body.id as string;
+
+        await publicar(id);
+
+        expect(await agendaDe(id)).toHaveLength(0);
+      }
+    });
+
+    it('escola inteira alcança os dois alunos do teste', async () => {
+      const criado = await criarComo(tokenAdmin, {
+        ...OBRIGATORIO,
+        segmentos: [{ cursoId: null, serie: null, turno: null }],
+      }).expect(201);
+      const id = criado.body.id as string;
+
+      await publicar(id);
+
+      const alunos = (await agendaDe(id)).map((item) => item.alunoId);
+      expect(alunos).toContain(alunoAlvoId);
+      expect(alunos).toContain(alunoForaId);
+      // 30 alunos do seed + os 2 do teste.
+      expect(alunos).toHaveLength(32);
+    });
+
+    it('publicar de novo é TRANSICAO_INVALIDA', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${id}/publicar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({})
+        .expect(409);
+
+      expect(body).toMatchObject({ codigo: 'TRANSICAO_INVALIDA' });
+    });
+
+    it('grêmio sem aprovação recebe AGUARDANDO_AUTORIZACAO', async () => {
+      const criado = await criarComo(tokenGremio).expect(201);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/publicar`)
+        .set('Authorization', `Bearer ${tokenGremio}`)
+        .send({})
+        .expect(403);
+
+      expect(body).toMatchObject({ codigo: 'AGUARDANDO_AUTORIZACAO' });
+    });
+
+    it('grêmio publica o que já está AUTORIZADO', async () => {
+      const criado = await criarComo(tokenGremio).expect(201);
+      const id = criado.body.id as string;
+      await amb.prisma.comunicado.update({
+        where: { id },
+        data: { status: StatusComunicado.AUTORIZADO },
+      });
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${id}/publicar`)
+        .set('Authorization', `Bearer ${tokenGremio}`)
+        .send({})
+        .expect(200);
+
+      expect(body.status).toBe(StatusComunicado.PUBLICADO);
+    });
+
+    it('outro admin não publica comunicado de terceiro', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/publicar`)
+        .set('Authorization', `Bearer ${tokenAdmin2}`)
+        .send({})
+        .expect(403);
+
+      expect(body).toMatchObject({ codigo: 'NAO_E_AUTOR' });
+    });
+
+    it('aluno não publica', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+
+      await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/publicar`)
+        .set('Authorization', `Bearer ${tokenAlunoAlvo}`)
+        .send({})
+        .expect(403);
+    });
+
+    it('aceita confirmarConflitos, que a tarefa 7 vai usar', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+
+      await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/publicar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ confirmarConflitos: [] })
+        .expect(200);
+    });
+  });
+
+  describe('POST /comunicados/:id/despublicar', () => {
+    it('volta a RASCUNHO, zera a data e limpa a agenda', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+      expect(await agendaDe(id)).toHaveLength(1);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${id}/despublicar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send()
+        .expect(200);
+
+      expect(body.status).toBe(StatusComunicado.RASCUNHO);
+      expect(body.publicadoEm).toBeNull();
+      expect(await agendaDe(id)).toHaveLength(0);
+    });
+
+    it('rascunho não tem o que despublicar', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/despublicar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send()
+        .expect(409);
+
+      expect(body).toMatchObject({ codigo: 'TRANSICAO_INVALIDA' });
+    });
+
+    it('outro admin não despublica', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      await request(amb.servidor)
+        .post(`${BASE}/${id}/despublicar`)
+        .set('Authorization', `Bearer ${tokenAdmin2}`)
+        .send()
+        .expect(403);
+    });
+  });
+
+  describe('POST /comunicados/:id/arquivar', () => {
+    it('arquiva e mantém o histórico da agenda', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${id}/arquivar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send()
+        .expect(200);
+
+      expect(body.status).toBe(StatusComunicado.ARQUIVADO);
+      expect(await agendaDe(id)).toHaveLength(1);
+    });
+
+    it('não se arquiva um rascunho', async () => {
+      const criado = await criarComo(tokenAdmin).expect(201);
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/${criado.body.id as string}/arquivar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send()
+        .expect(409);
+
+      expect(body).toMatchObject({ codigo: 'TRANSICAO_INVALIDA' });
+    });
+  });
+
+  describe('agenda de comunicado já publicado', () => {
+    it('editar a segmentação re-sincroniza quem está na agenda (§5.4)', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      await request(amb.servidor)
+        .patch(`${BASE}/${id}`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({
+          segmentos: [{ cursoId, serie: Serie.PRIMEIRO, turno: Turno.MANHA }],
+        })
+        .expect(200);
+
+      const itens = await agendaDe(id);
+      expect(itens).toHaveLength(1);
+      expect(itens[0].alunoId).toBe(alunoForaId);
+    });
+
+    it('deixar de ser obrigatório tira os itens automáticos', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      await request(amb.servidor)
+        .patch(`${BASE}/${id}`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ nivel: NivelObrig.OPCIONAL })
+        .expect(200);
+
+      expect(await agendaDe(id)).toHaveLength(0);
+    });
+
+    it('excluir um publicado tira o comunicado das agendas', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      await request(amb.servidor)
+        .delete(`${BASE}/${id}`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .expect(204);
+
+      expect(await agendaDe(id)).toHaveLength(0);
+    });
+
+    it('transferir o aluno de turma leva a agenda junto', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+      expect((await agendaDe(id))[0].alunoId).toBe(alunoAlvoId);
+
+      // O de fora entra no 3º/tarde; o alvo sai para o 1º/manhã.
+      await request(amb.servidor)
+        .patch(`/api/v1/usuarios/${alunoForaId}`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({ serie: Serie.TERCEIRO, turno: Turno.TARDE })
+        .expect(200);
+      await request(amb.servidor)
+        .patch(`/api/v1/usuarios/${alunoAlvoId}`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({ serie: Serie.PRIMEIRO, turno: Turno.MANHA })
+        .expect(200);
+
+      const itens = await agendaDe(id);
+      expect(itens).toHaveLength(1);
+      expect(itens[0].alunoId).toBe(alunoForaId);
+
+      // Devolve as duas matrículas ao lugar: os outros testes contam com elas.
+      await amb.prisma.perfilAluno.update({
+        where: { usuarioId_anoLetivo: { usuarioId: alunoAlvoId, anoLetivo: ANO } },
+        data: { serie: Serie.TERCEIRO, turno: Turno.TARDE },
+      });
+      await amb.prisma.perfilAluno.update({
+        where: { usuarioId_anoLetivo: { usuarioId: alunoForaId, anoLetivo: ANO } },
+        data: { serie: Serie.PRIMEIRO, turno: Turno.MANHA },
+      });
+    });
+
+    it('aluno cadastrado depois recebe os obrigatórios vigentes (§2.4)', async () => {
+      const criado = await criarComo(tokenAdmin, OBRIGATORIO).expect(201);
+      const id = criado.body.id as string;
+      await publicar(id);
+
+      const novo = await request(amb.servidor)
+        .post('/api/v1/usuarios')
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({
+          nome: 'E2E Aluno Tardio',
+          email: 'e2e.com.aluno.tardio@pidge.test',
+          papel: Papel.ALUNO,
+          matricula: 'ZZK9003',
+          cursoId,
+          serie: Serie.TERCEIRO,
+          turno: Turno.TARDE,
+          anoLetivo: ANO,
+        })
+        .expect(201);
+
+      const alunos = (await agendaDe(id)).map((item) => item.alunoId);
+      expect(alunos).toContain(novo.body.usuario.id as string);
+      expect(alunos).toHaveLength(2);
+
+      // Sai daqui mesmo: os testes seguintes contam o público-alvo do segmento.
+      await amb.prisma.usuario.delete({
+        where: { id: novo.body.usuario.id as string },
+      });
     });
   });
 });

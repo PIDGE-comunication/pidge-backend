@@ -8,7 +8,8 @@ import {
 export interface AutorResumido {
   id: string;
   nome: string;
-  email: string;
+  /** Nulo é possível no schema, mas autor de comunicado é sempre da gestão. */
+  email: string | null;
 }
 
 export interface SegmentoDaResposta {

@@ -4,17 +4,29 @@ import { CODIGOS_DE_ERRO, CodigoDeErro } from './codigos-de-erro';
 import { ErroDeDominio } from './erro-de-dominio';
 import {
   AguardandoAutorizacao,
+  AnexoInvalido,
+  AnoLetivoDuplicado,
+  AnoLetivoNaoConfigurado,
+  AnoLetivoNaoEncontrado,
+  ComunicadoNaoEncontrado,
   ConflitoDeAgenda,
   ContaDesativada,
   CredenciaisInvalidas,
+  CursoComAlunos,
+  CursoDuplicado,
+  CursoNaoEncontrado,
   DispensaNaoPermitida,
+  EmailEmUso,
   JanelaInvalida,
   JustificativaObrigatoria,
+  MatriculaEmUso,
   NaoEAutor,
+  PlanilhaInvalida,
   SegmentoVazio,
   SemPermissao,
   TransicaoInvalida,
   TrocaDeSenhaObrigatoria,
+  UsuarioNaoEncontrado,
 } from './erros-de-dominio';
 
 type ConstrutorDeErro = new (
@@ -35,6 +47,20 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   ['DISPENSA_NAO_PERMITIDA', DispensaNaoPermitida],
   ['SEGMENTO_VAZIO', SegmentoVazio],
   ['JANELA_INVALIDA', JanelaInvalida],
+
+  // Incorporados à tabela em 17/08/2026.
+  ['USUARIO_NAO_ENCONTRADO', UsuarioNaoEncontrado],
+  ['CURSO_NAO_ENCONTRADO', CursoNaoEncontrado],
+  ['COMUNICADO_NAO_ENCONTRADO', ComunicadoNaoEncontrado],
+  ['ANO_LETIVO_NAO_ENCONTRADO', AnoLetivoNaoEncontrado],
+  ['EMAIL_EM_USO', EmailEmUso],
+  ['MATRICULA_EM_USO', MatriculaEmUso],
+  ['CURSO_DUPLICADO', CursoDuplicado],
+  ['CURSO_COM_ALUNOS', CursoComAlunos],
+  ['ANO_LETIVO_DUPLICADO', AnoLetivoDuplicado],
+  ['ANO_LETIVO_NAO_CONFIGURADO', AnoLetivoNaoConfigurado],
+  ['PLANILHA_INVALIDA', PlanilhaInvalida],
+  ['ANEXO_INVALIDO', AnexoInvalido],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+﻿import { Logger } from '@nestjs/common';
 import { Papel } from '@prisma/client';
 
 import { AuthService } from './auth.service';
@@ -23,6 +23,7 @@ const USUARIO = {
   id: 'uuid-usuario',
   nome: 'Carlos Beltrão',
   email: 'admin@pidge.local',
+  matricula: null,
   senhaHash: 'hash-guardado',
   papel: Papel.ADMIN,
   ativo: true,
@@ -135,7 +136,7 @@ describe('AuthService.login', () => {
     prisma.usuario.findFirst.mockResolvedValue(null);
 
     await expect(
-      servico.login({ email: 'ninguem@pidge.local', senha: 'x' }, {}),
+      servico.login({ identificador: 'ninguem@pidge.local', senha: 'x' }, {}),
     ).rejects.toBeInstanceOf(CredenciaisInvalidas);
 
     // Gasta um hash mesmo sem usuário, para o tempo de resposta não denunciar.
@@ -149,7 +150,7 @@ describe('AuthService.login', () => {
     senhas.conferir.mockResolvedValue(false);
 
     await expect(
-      servico.login({ email: USUARIO.email, senha: 'errada' }, {}),
+      servico.login({ identificador: USUARIO.email, senha: 'errada' }, {}),
     ).rejects.toBeInstanceOf(CredenciaisInvalidas);
   });
 
@@ -158,7 +159,7 @@ describe('AuthService.login', () => {
     prisma.usuario.findFirst.mockResolvedValue({ ...USUARIO, ativo: false });
 
     await expect(
-      servico.login({ email: USUARIO.email, senha: 'certa' }, {}),
+      servico.login({ identificador: USUARIO.email, senha: 'certa' }, {}),
     ).rejects.toBeInstanceOf(ContaDesativada);
   });
 
@@ -167,7 +168,7 @@ describe('AuthService.login', () => {
     prisma.usuario.findFirst.mockResolvedValue(USUARIO);
 
     const { resposta, refresh } = await servico.login(
-      { email: USUARIO.email, senha: 'certa' },
+      { identificador: USUARIO.email, senha: 'certa' },
       { ip: '10.0.0.1', userAgent: 'jest' },
     );
 
@@ -185,6 +186,28 @@ describe('AuthService.login', () => {
     });
   });
 
+  it('busca por e-mail quando há @, e por matrícula quando não há', async () => {
+    const { servico, prisma } = montar();
+    prisma.usuario.findFirst.mockResolvedValue(USUARIO);
+
+    await servico.login(
+      { identificador: 'Admin@Pidge.local', senha: 'certa' },
+      {},
+    );
+    expect(prisma.usuario.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { email: 'admin@pidge.local', deletadoEm: null },
+      }),
+    );
+
+    await servico.login({ identificador: '2026001', senha: 'certa' }, {});
+    expect(prisma.usuario.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { matricula: '2026001', deletadoEm: null },
+      }),
+    );
+  });
+
   it('sinaliza trocaSenhaObrigatoria quando precisaTrocarSenha', async () => {
     const { servico, prisma } = montar();
     prisma.usuario.findFirst.mockResolvedValue({
@@ -193,7 +216,7 @@ describe('AuthService.login', () => {
     });
 
     const { resposta } = await servico.login(
-      { email: USUARIO.email, senha: 'certa' },
+      { identificador: USUARIO.email, senha: 'certa' },
       {},
     );
 
@@ -205,7 +228,7 @@ describe('AuthService.login', () => {
     prisma.usuario.findFirst.mockResolvedValue(USUARIO);
 
     const { resposta } = await servico.login(
-      { email: USUARIO.email, senha: 'certa' },
+      { identificador: USUARIO.email, senha: 'certa' },
       {},
     );
 
@@ -384,7 +407,7 @@ describe('AuthService.esqueciSenha', () => {
     prisma.usuario.findFirst.mockResolvedValue(null);
 
     await expect(
-      servico.esqueciSenha({ email: 'ninguem@pidge.local' }),
+      servico.esqueciSenha({ identificador: 'ninguem@pidge.local' }),
     ).resolves.toBeUndefined();
 
     expect(prisma.redefinicaoDeSenha.create).not.toHaveBeenCalled();
@@ -394,7 +417,7 @@ describe('AuthService.esqueciSenha', () => {
     const { servico, prisma } = montar();
     prisma.usuario.findFirst.mockResolvedValue(USUARIO);
 
-    await servico.esqueciSenha({ email: USUARIO.email });
+    await servico.esqueciSenha({ identificador: USUARIO.email });
 
     expect(prisma.redefinicaoDeSenha.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -499,6 +522,7 @@ describe('AuthService.carregarAutenticado', () => {
       id: USUARIO.id,
       nome: USUARIO.nome,
       email: USUARIO.email,
+      matricula: null,
       papel: USUARIO.papel,
       precisaTrocarSenha: false,
     });

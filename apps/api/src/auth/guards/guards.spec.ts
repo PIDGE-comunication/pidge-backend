@@ -20,6 +20,7 @@ const USUARIO: UsuarioAutenticado = {
   id: 'uuid-usuario',
   nome: 'Carlos Beltrão',
   email: 'admin@pidge.local',
+  matricula: null,
   papel: Papel.ADMIN,
   precisaTrocarSenha: false,
 };
