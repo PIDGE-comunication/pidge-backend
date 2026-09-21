@@ -284,6 +284,17 @@ model ItemAgenda {
   status        StatusItemAgenda @default(CONFIRMADO)
   automatico    Boolean          @default(false) // true = veio de comunicado OBRIGATORIO
   justificativa String? // obrigatório quando status = DISPENSADO
+
+  /// Quando o aluno marcou o comunicado na agenda por vontade própria (§5.8,
+  /// `POST /comunicados/:id/agenda`). Existe porque `POST /leitura` também
+  /// cria `ItemAgenda` — é onde `lidoEm` mora — e sem esta coluna um aluno que
+  /// apenas abriu um `OPCIONAL` ficaria com ele na agenda, contra a §2.3.
+  ///
+  /// A regra que decorre daqui: **o item está na agenda se, e somente se,
+  /// `automatico = true` ou `marcadoEm != null`**. Item com os dois vazios é
+  /// registro de leitura, e nada mais.
+  marcadoEm     DateTime?        @map("marcado_em")
+
   dispensadoEm  DateTime?        @map("dispensado_em")
   lidoEm        DateTime?        @map("lido_em")
   criadoEm      DateTime         @default(now()) @map("criado_em")

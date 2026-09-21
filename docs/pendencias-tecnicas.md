@@ -338,22 +338,32 @@ aumentar o paralelismo.
 
 ---
 
-## 11. Tarefa 6 (agenda): dois buracos na especificação — **precisam de decisão**
+## 11. Tarefa 6 (agenda): os dois buracos da §5.8 — **resolvidos**
 
-Levantados em 21/09/2026, ao planejar a tarefa 6. Nenhum dos dois tem resposta
-na §5.8 nem na §6.4, e a regra de ouro nº 1 proíbe escolher "o mais razoável".
+Levantados em 21/09/2026 ao planejar a tarefa 6 e decididos no mesmo dia. A
+regra virou a **§5.8.1 da especificação**; aqui fica só o porquê.
 
-1. **`GET /agenda/exportar.ics` — como gerar o iCalendar.** A especificação pede
-   o feed e não diz mais nada. Ou entra uma dependência nova (`ics`), o que
-   esbarra na regra de ouro nº 3, ou se escreve o `VCALENDAR`/`VEVENT` à mão —
-   RFC 5545 é curto para o que a rota precisa (`DTSTART`, `DTEND`, `SUMMARY`,
-   `LOCATION`, `UID`, `DTSTAMP`, datas em UTC com sufixo `Z`).
-   **Recomendação:** à mão, sem dependência. Falta o "pode".
+1. **`GET /agenda/exportar.ics` — à mão, sem dependência.** A §5.8 pede o feed e
+   não diz como gerar. O `VEVENT` desta rota tem seis campos e a RFC 5545 pede
+   pouco mais que isso, então uma dependência nova não se paga. Cuidados que o
+   formato cobra e o Jest não pega sozinho: **CRLF** em toda linha, datas em UTC
+   no formato `YYYYMMDDTHHMMSSZ`, escape de `,` `;` e `\n` no `SUMMARY` e no
+   `LOCATION`, e `UID` estável — se ele mudar a cada chamada, o calendário do
+   aluno duplica os eventos em vez de atualizá-los.
 
-2. **`POST /comunicados/:id/leitura` em comunicado `INFORMATIVO`.** A rota grava
-   `lidoEm`, que mora em `ItemAgenda` — mas a §2.3 é explícita: `INFORMATIVO`
-   **não vai para a agenda**. Marcar leitura de um informativo exigiria criar um
-   `ItemAgenda` com `automatico: false` só para hospedar a data, o que contradiz
-   a tabela da §2.3, ou uma tabela nova de leitura, o que é mudança de schema.
-   O contador de "não lidos" do dashboard (§5.11) depende da resposta.
-   **Sem decisão, a rota não cobre o nível mais comum do sistema.**
+2. **`POST /comunicados/:id/leitura` cria `ItemAgenda` com `automatico: false`,
+   e `ItemAgenda` ganhou `marcadoEm`.** A rota grava `lidoEm`, que mora em
+   `ItemAgenda`, mas a §2.3 mantém `INFORMATIVO` fora da agenda — e um
+   `OPCIONAL` só entra "se o aluno marcar". Criar o item sem mais nada deixaria
+   os dois casos indistinguíveis e poria na agenda coisas que o aluno apenas
+   abriu. Com `marcadoEm`, a regra fica explícita no banco: **está na agenda sse
+   `automatico = true` ou `marcadoEm != null`**.
+
+   Migration `20260921174506_item_agenda_marcado_em`, aditiva e sem backfill —
+   nada no sistema escrevia `automatico: false` ainda. A alternativa descartada
+   era uma tabela separada de leitura: resolveria igual e custaria uma junção a
+   mais em toda listagem de mural, que é a consulta mais quente do sistema.
+
+   **Consequência para a tarefa 9:** o contador de não lidos do dashboard
+   (§5.11) conta `ItemAgenda` com `lidoEm IS NULL`, e não só os que estão na
+   agenda — senão informativo nunca entra na conta.

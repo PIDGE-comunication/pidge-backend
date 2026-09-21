@@ -209,6 +209,17 @@ ele antes.
       preservar o histórico de solicitações canceladas e recusadas.
 - [x] **`Sessao` e `RedefinicaoDeSenha`** existem porque a §4 promete refresh
       revogável e a §5.1 promete redefinição por token.
+- [x] **"Estar na agenda" é `automatico = true` ou `marcadoEm != null`.**
+      Decidido em 21/09/2026 e escrito na **§5.8.1** da especificação.
+      `POST /comunicados/:id/leitura` precisa criar `ItemAgenda` mesmo em
+      comunicado `INFORMATIVO`, porque é lá que `lidoEm` mora — e a §2.3 mantém
+      informativo fora da agenda. `marcadoEm` (migration
+      `20260921174506_item_agenda_marcado_em`) separa "o aluno marcou" de "o
+      aluno só leu". `POST /comunicados/:id/agenda` preenche; o `DELETE` zera
+      sem apagar a linha, para não perder o `lidoEm`.
+- [x] **`GET /agenda/exportar.ics` é montado à mão**, sem dependência nova. Seis
+      campos de `VEVENT`. Os detalhes que o formato cobra — CRLF, UTC, escape,
+      `UID` estável — estão em `docs/pendencias-tecnicas.md`, item 11.
 - [x] **Fan-out de agenda em escrita, nunca on-read.** É o que a §2.4 manda. A
       sincronização é idempotente e só mexe em item `automatico: true`: o que o
       aluno marcar por conta própria (tarefa 6) é dele. `despublicar` e `DELETE`
@@ -238,15 +249,6 @@ Em 17/08/2026 os pontos da §10 foram todos decididos, os códigos de erro
 entraram na tabela 4.1 e a transferência de turma passou a refazer a agenda. O
 que resta, em ordem de urgência:
 
-- [ ] **Tarefa 6, buraco nº 1 — `GET /agenda/exportar.ics`.** A §5.8 pede o feed
-      iCalendar e não diz como gerá-lo. Dependência nova (`ics`) ou
-      `VCALENDAR` escrito à mão? **Trava a última rota da tarefa 6.** Detalhes
-      em `docs/pendencias-tecnicas.md`, item 11.
-- [ ] **Tarefa 6, buraco nº 2 — `POST /comunicados/:id/leitura` em
-      `INFORMATIVO`.** `lidoEm` mora em `ItemAgenda`, mas a §2.3 diz que
-      `INFORMATIVO` não vai para a agenda. Sem decisão, a rota não cobre o nível
-      mais comum do sistema, e o contador de não lidos do dashboard (§5.11) fica
-      sem base. **Trava parte da tarefa 6.** Mesmo item 11.
 - [ ] **Trocar a matrícula de alguém** (erro de digitação da secretaria) hoje só
       pelo banco: `PATCH /usuarios/:id/credenciais` só mexe no e-mail. Como a
       matrícula virou login, vale decidir se essa rota passa a aceitá-la. Não
@@ -340,12 +342,16 @@ As oito rotas, todas de `ALUNO`:
 |---|---|---|
 | `GET /agenda` | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=` | — |
 | `GET /agenda/proximos` | próximos 5 `CONFIRMADO`, para o dashboard | — |
-| `GET /agenda/exportar.ics` | feed iCalendar dos `CONFIRMADO` | **decisão pendente, seção 6** |
-| `POST /comunicados/:id/agenda` | marca `OPCIONAL`, idempotente | — |
-| `DELETE /comunicados/:id/agenda` | desmarca | `422 DISPENSA_NAO_PERMITIDA` se `OBRIGATORIO` |
+| `GET /agenda/exportar.ics` | feed iCalendar dos `CONFIRMADO`, montado à mão | — |
+| `POST /comunicados/:id/agenda` | marca `OPCIONAL` (preenche `marcadoEm`), idempotente | — |
+| `DELETE /comunicados/:id/agenda` | desmarca (zera `marcadoEm`, preserva a linha) | `422 DISPENSA_NAO_PERMITIDA` se `OBRIGATORIO` |
 | `POST /comunicados/:id/dispensa` | `{ justificativa }`, mín. 10 caracteres | `422 JUSTIFICATIVA_OBRIGATORIA` |
 | `DELETE /comunicados/:id/dispensa` | cancela a dispensa, volta a `CONFIRMADO` | — |
-| `POST /comunicados/:id/leitura` | grava `lidoEm` | **decisão pendente, seção 6** |
+| `POST /comunicados/:id/leitura` | grava `lidoEm`, criando o item se não houver | — |
+
+Nenhuma delas está travada: os dois buracos da §5.8 foram decididos em
+21/09/2026 e viraram a **§5.8.1** da especificação. A migration de `marcadoEm`
+já está aplicada — a coluna existe e nenhum código a usa ainda.
 
 As peças que já existem e **devem ser reusadas, não reescritas**:
 
@@ -363,11 +369,18 @@ As peças que já existem e **devem ser reusadas, não reescritas**:
 - `CODIGOS_DE_ERRO` já tem `DISPENSA_NAO_PERMITIDA` e
   `JUSTIFICATIVA_OBRIGATORIA` com as classes correspondentes.
 
-**A distinção que organiza o módulo inteiro:** `automatico: true` é item criado
-pelo fan-out a partir de um `OBRIGATORIO`; o aluno só pode dispensá-lo, nunca
-apagá-lo. `automatico: false` é item que o aluno marcou de um `OPCIONAL`; esse
-ele apaga à vontade e o fan-out nunca toca. Trocar os dois é o jeito mais fácil
-de quebrar este módulo.
+**A distinção que organiza o módulo inteiro** (§5.8.1), em três linhas:
+
+| `automatico` | `marcadoEm` | O que é | Na agenda? |
+|:--:|:--:|---|:--:|
+| `true` | — | veio do fan-out de um `OBRIGATORIO` | **sim** |
+| `false` | preenchido | o aluno marcou um `OPCIONAL` | **sim** |
+| `false` | `null` | só registro de leitura | **não** |
+
+Item `automatico: true` o aluno só pode **dispensar**, nunca apagar — e a
+dispensa não remove nada, só muda o status para `DISPENSADO`. Item marcado por
+ele, o fan-out nunca toca. Trocar os dois é o jeito mais fácil de quebrar este
+módulo.
 
 Depois dela vem a **tarefa 6b (uploads, §5.5)** e então a **tarefa 7
 (conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 — o

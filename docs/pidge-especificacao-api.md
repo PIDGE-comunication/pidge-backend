@@ -89,6 +89,7 @@ virarem migration:
 | 7 | Model `AnoLetivo` | O ano corrente é dado virado pela secretaria no painel, não variável de ambiente (§10, item 2). | 17/08/2026 |
 | 8 | Model `EntregaPendente` + enum `TipoDeCredencial` | A fila do Super Admin que substitui o e-mail transacional (§10, item 3). Guarda de quem é a pendência, nunca a senha. | 17/08/2026 |
 | 9 | Colunas em `snake_case` via `@map` | Convenção do `CLAUDE.md` e do SQL da §6.2. | 16/08/2026 |
+| 10 | `ItemAgenda.marcadoEm` | `POST /comunicados/:id/leitura` grava `lidoEm`, que mora em `ItemAgenda` — então ler um `INFORMATIVO` ou um `OPCIONAL` não marcado precisa criar o item. Sem esta coluna, esse item seria indistinguível do que o aluno marcou de propósito e apareceria na agenda, contra a §2.3. Ver §5.8.1. | 21/09/2026 |
 
 ```prisma
 generator client {
@@ -361,6 +362,17 @@ model ItemAgenda {
   status        StatusItemAgenda @default(CONFIRMADO)
   automatico    Boolean          @default(false) // true = veio de comunicado OBRIGATORIO
   justificativa String? // obrigatório quando status = DISPENSADO
+
+  /// Quando o aluno marcou o comunicado na agenda por vontade própria (§5.8,
+  /// `POST /comunicados/:id/agenda`). Existe porque `POST /leitura` também
+  /// cria `ItemAgenda` — é onde `lidoEm` mora — e sem esta coluna um aluno que
+  /// apenas abriu um `OPCIONAL` ficaria com ele na agenda, contra a §2.3.
+  ///
+  /// A regra que decorre daqui: **o item está na agenda se, e somente se,
+  /// `automatico = true` ou `marcadoEm != null`**. Item com os dois vazios é
+  /// registro de leitura, e nada mais.
+  marcadoEm     DateTime?        @map("marcado_em")
+
   dispensadoEm  DateTime?        @map("dispensado_em")
   lidoEm        DateTime?        @map("lido_em")
   criadoEm      DateTime         @default(now()) @map("criado_em")
@@ -690,6 +702,38 @@ dado virado pela secretaria no painel, não variável de ambiente.
 | POST | `/comunicados/:id/dispensa` | AL | `{ justificativa }` (mín. 10 caracteres). Status vira `DISPENSADO`. Notifica o autor. |
 | DELETE | `/comunicados/:id/dispensa` | AL | Cancela a dispensa; volta a `CONFIRMADO` e limpa a justificativa. |
 | POST | `/comunicados/:id/leitura` | AL | Marca `lidoEm`. Para o contador de "não lidos". |
+
+#### 5.8.1 O que significa "estar na agenda"
+
+Decidido em 21/09/2026, porque a §5.8 pedia duas coisas que a §2.3 não fechava.
+
+**`lidoEm` mora em `ItemAgenda`, mas `INFORMATIVO` não vai para a agenda.** Ler
+um comunicado informativo — ou um opcional que o aluno não marcou — precisa
+criar a linha onde a data vai morar. Para que essa linha não vire uma entrada de
+agenda que ninguém pediu, `ItemAgenda` ganhou `marcadoEm`:
+
+| `automatico` | `marcadoEm` | O que é | Aparece na agenda? |
+|:--:|:--:|---|:--:|
+| `true` | — | Veio do fan-out de um `OBRIGATORIO` (§2.4) | **Sim** |
+| `false` | preenchido | O aluno marcou um `OPCIONAL` (§2.3) | **Sim** |
+| `false` | `null` | Só registro de leitura | **Não** |
+
+A regra, em uma linha: **o item está na agenda se, e somente se,
+`automatico = true` ou `marcadoEm != null`.** `GET /agenda`,
+`GET /agenda/proximos` e `GET /agenda/exportar.ics` filtram por ela;
+`POST /comunicados/:id/agenda` preenche `marcadoEm` e o `DELETE` correspondente
+o zera — sem apagar a linha, para não perder o `lidoEm`.
+
+Um item de leitura pura nunca é `DISPENSADO` e nunca tem `justificativa`:
+dispensa é ato sobre `OBRIGATORIO`, que sempre nasce `automatico = true`.
+
+**`GET /agenda/exportar.ics` é montado à mão**, sem biblioteca. O `VEVENT` que
+esta rota precisa tem seis campos — `UID`, `DTSTAMP`, `DTSTART`, `DTEND`,
+`SUMMARY` e `LOCATION` — e a RFC 5545 pede pouco mais que isso: `BEGIN`/`END`,
+`VERSION:2.0`, `PRODID`, datas em UTC no formato `YYYYMMDDTHHMMSSZ`, linhas
+terminadas em CRLF e escape de vírgula, ponto-e-vírgula e quebra de linha no
+`SUMMARY` e no `LOCATION`. Só entram itens `CONFIRMADO` com `inicioEvento` não
+nulo.
 
 ### 5.9 Relatórios de engajamento — `/comunicados/:id/...`
 
