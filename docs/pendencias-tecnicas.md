@@ -30,13 +30,17 @@ valendo, com o terceiro elo dentro do service.
 que o guard usa para carregar e anexar à requisição, com os services passando a
 receber o recurso pronto em vez de buscá-lo. É refatoração, não reescrita.
 
+`garantirPodePublicar` entrou na tarefa 5 e já responde `AGUARDANDO_AUTORIZACAO`
+ao grêmio que tenta publicar sem aprovação — antes da checagem de transição, como
+a tabela 4.1 exige.
+
 Falta cobrir, quando as rotas existirem:
 
-| Situação | Regra | Erro |
-|---|---|---|
-| GR publicando sem `AUTORIZADO` | precisa da aprovação do SA | `AGUARDANDO_AUTORIZACAO` (403) |
-| `GET /comunicados/:id/participantes` | autor + SA apenas (§5.9) | `SEM_PERMISSAO` (403) |
-| `GET /conflitos/:id` | envolvidos + SA (§5.7) | `SEM_PERMISSAO` (403) |
+| Situação | Regra | Erro | Tarefa |
+|---|---|---|---|
+| `GET /comunicados/:id/participantes` | autor + SA apenas (§5.9) | `SEM_PERMISSAO` (403) | 10 |
+| `GET /conflitos/:id` | envolvidos + SA (§5.7) | `SEM_PERMISSAO` (403) | 7 |
+| `GET /autorizacoes/:id` | SA + GR autor (§5.6) | `SEM_PERMISSAO` (403) | 8 |
 
 ---
 
@@ -227,8 +231,8 @@ um de quatro destinos:
 | `ignorados` | conta existe e já tem matrícula no ano, ou a conta não é de aluno |
 | `erros` | linha malformada, curso inexistente, matrícula em uso por outro |
 
-**Isso muda o formato de resposta documentado na §5.2**, que só prevê
-`{ criados, ignorados, erros }`. Precisa ser refletido na especificação.
+O quarto contador **já está na §5.2** da especificação, junto da explicação de
+por que ele existe. Nada pendente aqui.
 
 **Regra que vale registrar:** quem decide se pode matricular é o papel da
 **conta**, não o da linha da planilha. Uma planilha marcando `ALUNO` no e-mail de
@@ -246,17 +250,22 @@ A especificação não define política. O valor está isolado em
 
 ---
 
-## 6. Cobertura e2e de `TROCA_DE_SENHA_OBRIGATORIA`
+## 6. Cobertura e2e de `TROCA_DE_SENHA_OBRIGATORIA` — **em aberto e já acionável**
 
-**Status:** coberto só em teste unitário.
+**Status:** coberto só em teste unitário. **Dívida vencida.**
 
 Por decisão de projeto, `/auth/eu`, `/auth/logout` e `/auth/trocar-senha` são
-liberadas para quem está com senha provisória. Como todas as demais rotas de
-`/auth` são públicas, hoje **nenhuma rota existente dispara o 403** — o
-`TrocaDeSenhaGuard` só é exercitado em `guards.spec.ts`.
+liberadas para quem está com senha provisória. Enquanto só existiam rotas de
+`/auth`, nenhuma rota disparava o 403 e o `TrocaDeSenhaGuard` só era exercitado
+em `guards.spec.ts`.
 
-Assim que a tarefa 3 criar a primeira rota protegida de verdade, acrescente um
-e2e que confirme o 403 para usuário com `precisaTrocarSenha = true`.
+Isso deixou de ser verdade na tarefa 3: hoje há dezenas de rotas protegidas. O
+e2e continua faltando — conferido nos 5 suites em 21/09/2026, nenhum exercita o
+403. **É a primeira dívida a pagar de quem pegar o projeto agora**, e é curta:
+criar usuário com `precisaTrocarSenha = true`, logar, chamar `GET /cursos` e
+esperar `403 TROCA_DE_SENHA_OBRIGATORIA`. `test/ambiente.ts` já tem o helper de
+criação de conta — note que ele nasce com `precisaTrocarSenha: false` de
+propósito, então esse caso precisa do valor explícito.
 
 ---
 
@@ -289,12 +298,10 @@ comum do sistema: comunicado para a escola inteira resolvia para zero aluno, e o
 `SegmentacaoService.filtroDeMatriculas` detecta a cláusula vazia e **remove o
 `OR`** em vez de mandá-lo. Há teste unitário fixando esse comportamento.
 
-Quem escrever consulta nova sobre segmentação — fan-out (tarefa 5), detecção de
-conflito (tarefa 7) — deve usar `filtroDeMatriculas` em vez de remontar o filtro
-à mão, ou o bug volta.
-
-**Decisão necessária:** aprovar, renomear ou incorporar à tabela 4.1 da
-especificação. São o contrato de erro com o frontend, então quanto antes melhor.
+Quem escrever consulta nova sobre segmentação — fan-out (tarefa 5, feito),
+agenda do aluno (tarefa 6) e detecção de conflito (tarefa 7) — deve usar
+`filtroDeMatriculas` ou `segmentosQueAlcancam` em vez de remontar o filtro à
+mão, ou o bug volta.
 
 ---
 
@@ -328,3 +335,25 @@ publicação também não registra.
 e a limpeza de um apagava a fixture do outro quando rodavam em paralelo. Se um
 dia o tempo de e2e incomodar, a saída é um schema Postgres por worker, não
 aumentar o paralelismo.
+
+---
+
+## 11. Tarefa 6 (agenda): dois buracos na especificação — **precisam de decisão**
+
+Levantados em 21/09/2026, ao planejar a tarefa 6. Nenhum dos dois tem resposta
+na §5.8 nem na §6.4, e a regra de ouro nº 1 proíbe escolher "o mais razoável".
+
+1. **`GET /agenda/exportar.ics` — como gerar o iCalendar.** A especificação pede
+   o feed e não diz mais nada. Ou entra uma dependência nova (`ics`), o que
+   esbarra na regra de ouro nº 3, ou se escreve o `VCALENDAR`/`VEVENT` à mão —
+   RFC 5545 é curto para o que a rota precisa (`DTSTART`, `DTEND`, `SUMMARY`,
+   `LOCATION`, `UID`, `DTSTAMP`, datas em UTC com sufixo `Z`).
+   **Recomendação:** à mão, sem dependência. Falta o "pode".
+
+2. **`POST /comunicados/:id/leitura` em comunicado `INFORMATIVO`.** A rota grava
+   `lidoEm`, que mora em `ItemAgenda` — mas a §2.3 é explícita: `INFORMATIVO`
+   **não vai para a agenda**. Marcar leitura de um informativo exigiria criar um
+   `ItemAgenda` com `automatico: false` só para hospedar a data, o que contradiz
+   a tabela da §2.3, ou uma tabela nova de leitura, o que é mudança de schema.
+   O contador de "não lidos" do dashboard (§5.11) depende da resposta.
+   **Sem decisão, a rota não cobre o nível mais comum do sistema.**

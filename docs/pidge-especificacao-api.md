@@ -70,196 +70,405 @@ Na publicação de um comunicado `OBRIGATORIO`, o job de fan-out cria um `ItemAg
 
 ## 3. Schema Prisma
 
+> **Esta seção é uma cópia de `apps/api/prisma/schema.prisma`**, que é o
+> artefato vigente. Ao alterar o schema, sincronize as duas — e avise o dono do
+> projeto antes, como manda o `CLAUDE.md`.
+
+Divergências em relação à primeira redação desta seção, todas aprovadas antes de
+virarem migration:
+
+| # | Mudança | Por quê | Quando |
+|---|---|---|---|
+| 0 | `Usuario.matricula` (única) e `Usuario.email` nulável | O aluno entra pela matrícula; a escola não tem caixa postal para dar a ele e o e-mail do Centro Paula Souza não é utilizável (§10, item 3). A matrícula fica em `Usuario`, não em `PerfilAluno`, porque identifica a pessoa e não o ano. | 17/08/2026 |
+| 1 | `PerfilAluno` com uma linha por aluno **por ano letivo** (`@@unique([usuarioId, anoLetivo])`) | Histórico de matrícula é o que faz repetência funcionar (§10, item 2). | 17/08/2026 |
+| 2 | `Comunicado.anoLetivo` | Decorrência do item anterior: o público-alvo é resolvido dentro de um ano. | 17/08/2026 |
+| 3 | `Anexo.comunicadoId` nulável | A §5.5 cria o upload antes de vinculá-lo, e `DELETE /uploads/:id` remove anexo órfão. | 16/08/2026 |
+| 4 | `SolicitacaoAutorizacao` **sem** `@unique` em `comunicadoId` | Preserva o histórico de solicitações canceladas e recusadas que a §5.6 descreve. | 16/08/2026 |
+| 5 | `solicitante`, `revisor` e `resolvidoPor` viraram relações reais com `Usuario` | Eram ids soltos, sem integridade referencial. | 16/08/2026 |
+| 6 | Models `Sessao` e `RedefinicaoDeSenha` | Sem elas `/auth/logout` não revoga nada e `/auth/senha/redefinir` não tem onde validar o token (§4 e §5.1). | 16/08/2026 |
+| 7 | Model `AnoLetivo` | O ano corrente é dado virado pela secretaria no painel, não variável de ambiente (§10, item 2). | 17/08/2026 |
+| 8 | Model `EntregaPendente` + enum `TipoDeCredencial` | A fila do Super Admin que substitui o e-mail transacional (§10, item 3). Guarda de quem é a pendência, nunca a senha. | 17/08/2026 |
+| 9 | Colunas em `snake_case` via `@map` | Convenção do `CLAUDE.md` e do SQL da §6.2. | 16/08/2026 |
+
 ```prisma
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
-
-enum Papel            { SUPER_ADMIN ADMIN GREMIO ALUNO }
-enum Turno            { MANHA TARDE NOITE INTEGRAL }
-enum Serie            { PRIMEIRO SEGUNDO TERCEIRO }
-enum NivelObrig       { INFORMATIVO OPCIONAL OBRIGATORIO }
-enum StatusComunicado { RASCUNHO AGUARDANDO_AUTORIZACAO AUTORIZADO REJEITADO PUBLICADO ARQUIVADO }
-enum StatusItemAgenda { CONFIRMADO DISPENSADO }
-enum StatusConflito   { PENDENTE RESOLVIDO CONVIVENCIA_AUTORIZADA }
-enum StatusSolicitacao{ PENDENTE APROVADA RECUSADA CANCELADA }
-
-model Usuario {
-  id            String   @id @default(uuid())
-  nome          String
-  email         String?  @unique   // login da gestão; nulo no aluno
-  matricula     String?  @unique   // login do aluno; única na escola, para sempre
-  senhaHash     String
-  papel         Papel
-  ativo         Boolean  @default(true)
-  precisaTrocarSenha Boolean @default(true)
-  ultimoLoginEm DateTime?
-  criadoEm      DateTime @default(now())
-  atualizadoEm  DateTime @updatedAt
-  deletadoEm    DateTime?          // soft delete
-
-  perfilAluno   PerfilAluno?
-  comunicados   Comunicado[]       @relation("autor")
-  itensAgenda   ItemAgenda[]
-  notificacoes  Notificacao[]
-  logs          LogAuditoria[]     @relation("ator")
-
-  @@index([papel, ativo])
+generator client {
+  provider = "prisma-client-js"
 }
 
-// Uma linha por aluno POR ANO LETIVO (§10, item 2). Guarda a enturmação, não a
-// matrícula: essa subiu para Usuario, porque identifica a pessoa e não o ano.
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Papel {
+  SUPER_ADMIN
+  ADMIN
+  GREMIO
+  ALUNO
+
+  @@map("papel")
+}
+
+enum Turno {
+  MANHA
+  TARDE
+  NOITE
+  INTEGRAL
+
+  @@map("turno")
+}
+
+enum Serie {
+  PRIMEIRO
+  SEGUNDO
+  TERCEIRO
+
+  @@map("serie")
+}
+
+enum NivelObrig {
+  INFORMATIVO
+  OPCIONAL
+  OBRIGATORIO
+
+  @@map("nivel_obrig")
+}
+
+enum StatusComunicado {
+  RASCUNHO
+  AGUARDANDO_AUTORIZACAO
+  AUTORIZADO
+  REJEITADO
+  PUBLICADO
+  ARQUIVADO
+
+  @@map("status_comunicado")
+}
+
+enum StatusItemAgenda {
+  CONFIRMADO
+  DISPENSADO
+
+  @@map("status_item_agenda")
+}
+
+enum StatusConflito {
+  PENDENTE
+  RESOLVIDO
+  CONVIVENCIA_AUTORIZADA
+
+  @@map("status_conflito")
+}
+
+enum StatusSolicitacao {
+  PENDENTE
+  APROVADA
+  RECUSADA
+  CANCELADA
+
+  @@map("status_solicitacao")
+}
+
+enum TipoDeCredencial {
+  SENHA_PROVISORIA
+  REDEFINICAO_DE_SENHA
+
+  @@map("tipo_de_credencial")
+}
+
+/// Ano letivo da escola. Existe porque a virada de ano é feita pela secretaria,
+/// não por quem tem acesso ao servidor — então o ano corrente é dado, e não
+/// configuração de ambiente. Exatamente um registro fica `corrente`; quem
+/// garante isso é o AnosLetivosService, em transação.
+model AnoLetivo {
+  ano          Int      @id
+  inicioEm     DateTime @map("inicio_em")
+  fimEm        DateTime @map("fim_em")
+  corrente     Boolean  @default(false)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  @@index([corrente])
+  @@map("ano_letivo")
+}
+
+/// Credencial que precisa chegar a alguém pelas mãos do Super Admin.
+///
+/// Guarda apenas de quem é a pendência, nunca a senha: o SA resolve gerando uma
+/// nova em `POST /usuarios/:id/resetar-senha` e lendo o valor na tela. Existe
+/// porque a escola é uma ETEC e não pode enviar e-mail pelo domínio do Centro
+/// Paula Souza — ver docs/pendencias-tecnicas.md, item 2.
+model EntregaPendente {
+  id            String           @id @default(uuid())
+  usuarioId     String           @map("usuario_id")
+  usuario       Usuario          @relation("credencialDe", fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo          TipoDeCredencial
+  criadoEm      DateTime         @default(now()) @map("criado_em")
+  entregueEm    DateTime?        @map("entregue_em")
+  entreguePorId String?          @map("entregue_por_id")
+  entreguePor   Usuario?         @relation("entregouCredencial", fields: [entreguePorId], references: [id])
+
+  @@index([entregueEm, criadoEm])
+  @@index([usuarioId])
+  @@map("entrega_pendente")
+}
+
+model Usuario {
+  id   String @id @default(uuid())
+  nome String
+
+  /// Login da gestão. Nulo é permitido porque a escola não tem caixa postal
+  /// para aluno: quem entra por matrícula não precisa de e-mail. O Postgres
+  /// aceita vários NULL sob um índice único.
+  email String? @unique
+
+  /// Login do aluno, e identidade dele para sempre — nunca reaproveitada por
+  /// outra pessoa. Fica aqui, e não em PerfilAluno, porque identifica a pessoa
+  /// e não a enturmação do ano: o mesmo número acompanha o aluno em 2026 e em
+  /// 2027, e um índice único em PerfilAluno impediria a rematrícula.
+  matricula String? @unique
+
+  senhaHash          String    @map("senha_hash")
+  papel              Papel
+  ativo              Boolean   @default(true)
+  precisaTrocarSenha Boolean   @default(true) @map("precisa_trocar_senha")
+  ultimoLoginEm      DateTime? @map("ultimo_login_em")
+  criadoEm           DateTime  @default(now()) @map("criado_em")
+  atualizadoEm       DateTime  @updatedAt @map("atualizado_em")
+  deletadoEm         DateTime? @map("deletado_em") // soft delete
+
+  // Uma matrícula por ano letivo: ver PerfilAluno.
+  perfisAluno PerfilAluno[]
+
+  comunicados  Comunicado[]   @relation("autor")
+  itensAgenda  ItemAgenda[]
+  notificacoes Notificacao[]
+  logs         LogAuditoria[] @relation("ator")
+
+  solicitacoesFeitas    SolicitacaoAutorizacao[] @relation("solicitante")
+  solicitacoesRevisadas SolicitacaoAutorizacao[] @relation("revisor")
+  conflitosResolvidos   Conflito[]
+
+  sessoes             Sessao[]
+  redefinicoesDeSenha RedefinicaoDeSenha[]
+
+  credenciaisPendentes EntregaPendente[] @relation("credencialDe")
+  credenciaisEntregues EntregaPendente[] @relation("entregouCredencial")
+
+  @@index([papel, ativo])
+  @@map("usuario")
+}
+
+/// Matrícula do aluno em um ano letivo. Uma linha por aluno por ano: na virada,
+/// o aluno ganha uma linha nova em vez de ter a série sobrescrita. É isso que
+/// mantém correto o público-alvo de comunicados antigos e faz o formando parar
+/// de casar com segmentos sozinho, sem precisar de desativação manual.
 model PerfilAluno {
-  id        String @id @default(uuid())
-  usuarioId String
+  id        String  @id @default(uuid())
+  usuarioId String  @map("usuario_id")
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  anoLetivo Int
-  cursoId   String
+  anoLetivo Int     @map("ano_letivo")
+  cursoId   String  @map("curso_id")
   curso     Curso   @relation(fields: [cursoId], references: [id])
   serie     Serie
   turno     Turno
 
-  @@index([cursoId, serie, turno])
+  @@unique([usuarioId, anoLetivo])
+  @@index([anoLetivo, cursoId, serie, turno])
+  @@map("perfil_aluno")
 }
 
 model Curso {
-  id      String @id @default(uuid())
-  nome    String @unique
-  sigla   String @unique
-  ativo   Boolean @default(true)
-  alunos  PerfilAluno[]
+  id        String         @id @default(uuid())
+  nome      String         @unique
+  sigla     String         @unique
+  ativo     Boolean        @default(true)
+  alunos    PerfilAluno[]
   segmentos SegmentoAlvo[]
+
+  @@map("curso")
 }
 
 model Comunicado {
-  id             String   @id @default(uuid())
-  titulo         String
-  corpo          String            // markdown / rich text serializado
-  autorId        String
-  autor          Usuario  @relation("autor", fields: [autorId], references: [id])
-  nivel          NivelObrig
-  status         StatusComunicado  @default(RASCUNHO)
+  id        String           @id @default(uuid())
+  titulo    String
+  corpo     String // markdown / rich text serializado
+  autorId   String           @map("autor_id")
+  autor     Usuario          @relation("autor", fields: [autorId], references: [id])
+  nivel     NivelObrig
+  status    StatusComunicado @default(RASCUNHO)
+  anoLetivo Int              @map("ano_letivo")
 
-  inicioExibicao DateTime
-  fimExibicao    DateTime
-  inicioEvento   DateTime?         // null = comunicado sem evento
-  fimEvento      DateTime?
+  inicioExibicao DateTime  @map("inicio_exibicao")
+  fimExibicao    DateTime  @map("fim_exibicao")
+  inicioEvento   DateTime? @map("inicio_evento") // null = comunicado sem evento
+  fimEvento      DateTime? @map("fim_evento")
   local          String?
 
-  publicadoEm    DateTime?
-  criadoEm       DateTime @default(now())
-  atualizadoEm   DateTime @updatedAt
-  deletadoEm     DateTime?
+  publicadoEm  DateTime? @map("publicado_em")
+  criadoEm     DateTime  @default(now()) @map("criado_em")
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em")
+  deletadoEm   DateTime? @map("deletado_em")
 
-  segmentos      SegmentoAlvo[]
-  anexos         Anexo[]
-  itensAgenda    ItemAgenda[]
-  solicitacao    SolicitacaoAutorizacao?
-  conflitosA     Conflito[] @relation("comunicadoA")
-  conflitosB     Conflito[] @relation("comunicadoB")
+  segmentos    SegmentoAlvo[]
+  anexos       Anexo[]
+  itensAgenda  ItemAgenda[]
+  solicitacoes SolicitacaoAutorizacao[]
+  conflitosA   Conflito[]               @relation("comunicadoA")
+  conflitosB   Conflito[]               @relation("comunicadoB")
 
   @@index([status, inicioExibicao, fimExibicao])
   @@index([inicioEvento, fimEvento])
+  @@index([anoLetivo, status])
+  @@map("comunicado")
 }
 
 model SegmentoAlvo {
-  id           String  @id @default(uuid())
-  comunicadoId String
+  id           String     @id @default(uuid())
+  comunicadoId String     @map("comunicado_id")
   comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
-  cursoId      String?    // null = todos os cursos
+  cursoId      String?    @map("curso_id") // null = todos os cursos
   curso        Curso?     @relation(fields: [cursoId], references: [id])
-  serie        Serie?     // null = todas as séries
-  turno        Turno?     // null = todos os turnos
+  serie        Serie? // null = todas as séries
+  turno        Turno? // null = todos os turnos
 
   @@index([cursoId, serie, turno])
+  @@map("segmento_alvo")
 }
 
 model Anexo {
-  id           String @id @default(uuid())
-  comunicadoId String
-  comunicado   Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  id           String      @id @default(uuid())
+  // Nulável: o upload existe antes de ser vinculado a um comunicado (§5.5),
+  // e DELETE /uploads/:id precisa poder remover anexo órfão.
+  comunicadoId String?     @map("comunicado_id")
+  comunicado   Comunicado? @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
   url          String
-  nomeArquivo  String
-  mimeType     String
-  tamanhoBytes Int
-  ordem        Int    @default(0)
+  nomeArquivo  String      @map("nome_arquivo")
+  mimeType     String      @map("mime_type")
+  tamanhoBytes Int         @map("tamanho_bytes")
+  ordem        Int         @default(0)
+
+  @@index([comunicadoId])
+  @@map("anexo")
 }
 
 model ItemAgenda {
-  id            String @id @default(uuid())
-  alunoId       String
-  aluno         Usuario @relation(fields: [alunoId], references: [id], onDelete: Cascade)
-  comunicadoId  String
-  comunicado    Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  id            String           @id @default(uuid())
+  alunoId       String           @map("aluno_id")
+  aluno         Usuario          @relation(fields: [alunoId], references: [id], onDelete: Cascade)
+  comunicadoId  String           @map("comunicado_id")
+  comunicado    Comunicado       @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
   status        StatusItemAgenda @default(CONFIRMADO)
-  automatico    Boolean @default(false)   // true = veio de comunicado OBRIGATORIO
-  justificativa String?                   // obrigatório quando status = DISPENSADO
-  dispensadoEm  DateTime?
-  lidoEm        DateTime?
-  criadoEm      DateTime @default(now())
+  automatico    Boolean          @default(false) // true = veio de comunicado OBRIGATORIO
+  justificativa String? // obrigatório quando status = DISPENSADO
+  dispensadoEm  DateTime?        @map("dispensado_em")
+  lidoEm        DateTime?        @map("lido_em")
+  criadoEm      DateTime         @default(now()) @map("criado_em")
 
   @@unique([alunoId, comunicadoId])
   @@index([alunoId, status])
+  @@map("item_agenda")
 }
 
 model SolicitacaoAutorizacao {
-  id            String @id @default(uuid())
-  comunicadoId  String @unique
-  comunicado    Comunicado @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
-  solicitanteId String
+  id            String            @id @default(uuid())
+  comunicadoId  String            @map("comunicado_id")
+  comunicado    Comunicado        @relation(fields: [comunicadoId], references: [id], onDelete: Cascade)
+  solicitanteId String            @map("solicitante_id")
+  solicitante   Usuario           @relation("solicitante", fields: [solicitanteId], references: [id])
   status        StatusSolicitacao @default(PENDENTE)
-  revisorId     String?
-  parecer       String?          // obrigatório quando RECUSADA
-  solicitadoEm  DateTime @default(now())
-  revisadoEm    DateTime?
+  revisorId     String?           @map("revisor_id")
+  revisor       Usuario?          @relation("revisor", fields: [revisorId], references: [id])
+  parecer       String? // obrigatório quando RECUSADA
+  solicitadoEm  DateTime          @default(now()) @map("solicitado_em")
+  revisadoEm    DateTime?         @map("revisado_em")
 
   @@index([status, solicitadoEm])
+  @@index([comunicadoId, solicitadoEm])
+  @@map("solicitacao_autorizacao")
 }
 
 model Conflito {
-  id            String @id @default(uuid())
-  comunicadoAId String   // o mais antigo (publicado primeiro)
-  comunicadoA   Comunicado @relation("comunicadoA", fields: [comunicadoAId], references: [id], onDelete: Cascade)
-  comunicadoBId String   // o que foi publicado por cima
-  comunicadoB   Comunicado @relation("comunicadoB", fields: [comunicadoBId], references: [id], onDelete: Cascade)
-  status        StatusConflito @default(PENDENTE)
-  alunosAfetados Int
-  detectadoEm   DateTime @default(now())
-  resolvidoEm   DateTime?
-  resolvidoPor  String?
-  observacao    String?
+  id             String         @id @default(uuid())
+  comunicadoAId  String         @map("comunicado_a_id") // o mais antigo (publicado primeiro)
+  comunicadoA    Comunicado     @relation("comunicadoA", fields: [comunicadoAId], references: [id], onDelete: Cascade)
+  comunicadoBId  String         @map("comunicado_b_id") // o que foi publicado por cima
+  comunicadoB    Comunicado     @relation("comunicadoB", fields: [comunicadoBId], references: [id], onDelete: Cascade)
+  status         StatusConflito @default(PENDENTE)
+  alunosAfetados Int            @map("alunos_afetados")
+  detectadoEm    DateTime       @default(now()) @map("detectado_em")
+  resolvidoEm    DateTime?      @map("resolvido_em")
+  resolvidoPorId String?        @map("resolvido_por")
+  resolvidoPor   Usuario?       @relation(fields: [resolvidoPorId], references: [id])
+  observacao     String?
 
   @@unique([comunicadoAId, comunicadoBId])
   @@index([status])
+  @@map("conflito")
 }
 
 model Notificacao {
-  id           String @id @default(uuid())
-  usuarioId    String
-  usuario      Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  tipo         String   // CONFLITO_DETECTADO | AUTORIZACAO_SOLICITADA | ...
+  id           String    @id @default(uuid())
+  usuarioId    String    @map("usuario_id")
+  usuario      Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo         String // CONFLITO_DETECTADO | AUTORIZACAO_SOLICITADA | ...
   titulo       String
   mensagem     String
-  linkRelativo String?
-  lidaEm       DateTime?
-  criadoEm     DateTime @default(now())
+  linkRelativo String?   @map("link_relativo")
+  lidaEm       DateTime? @map("lida_em")
+  criadoEm     DateTime  @default(now()) @map("criado_em")
 
   @@index([usuarioId, lidaEm])
+  @@map("notificacao")
 }
 
 model LogAuditoria {
-  id           String @id @default(uuid())
-  atorId       String?
-  ator         Usuario? @relation("ator", fields: [atorId], references: [id])
-  acao         String   // USUARIO_EXCLUIDO | COMUNICADO_PUBLICADO | ...
-  entidade     String
-  entidadeId   String
-  payloadAntes Json?
-  payloadDepois Json?
-  ip           String?
-  criadoEm     DateTime @default(now())
+  id            String   @id @default(uuid())
+  atorId        String?  @map("ator_id")
+  ator          Usuario? @relation("ator", fields: [atorId], references: [id])
+  acao          String // USUARIO_EXCLUIDO | COMUNICADO_PUBLICADO | ...
+  entidade      String
+  entidadeId    String   @map("entidade_id")
+  payloadAntes  Json?    @map("payload_antes")
+  payloadDepois Json?    @map("payload_depois")
+  ip            String?
+  criadoEm      DateTime @default(now()) @map("criado_em")
 
   @@index([entidade, entidadeId])
   @@index([criadoEm])
+  @@map("log_auditoria")
+}
+
+/// Refresh token ativo. A especificação chama isso de "sessão" na §5.2
+/// ("invalida sessões ativas"). Guarda o hash, nunca o token em claro.
+model Sessao {
+  id         String    @id @default(uuid())
+  usuarioId  String    @map("usuario_id")
+  usuario    Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  expiraEm   DateTime  @map("expira_em")
+  revogadaEm DateTime? @map("revogada_em")
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  criadoEm   DateTime  @default(now()) @map("criado_em")
+
+  @@index([usuarioId, revogadaEm])
+  @@index([expiraEm])
+  @@map("sessao")
+}
+
+/// Token de POST /auth/senha/redefinir. Também guarda apenas o hash.
+model RedefinicaoDeSenha {
+  id        String    @id @default(uuid())
+  usuarioId String    @map("usuario_id")
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiraEm  DateTime  @map("expira_em")
+  usadoEm   DateTime? @map("usado_em")
+  criadoEm  DateTime  @default(now()) @map("criado_em")
+
+  @@index([usuarioId])
+  @@map("redefinicao_senha")
 }
 ```
 
@@ -355,6 +564,33 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 | PATCH | `/usuarios/:id/status` | SA | `{ ativo: boolean }` |
 | DELETE | `/usuarios/:id` | SA | Soft delete. Anonimiza e-mail, mantém histórico de agenda para auditoria. |
 | GET | `/usuarios/:id/agenda` | SA | Agenda de um aluno específico (auditoria). |
+| GET | `/usuarios/entregas-pendentes` | SA | Fila de credenciais a entregar em mãos. Fora da redação original; ver §10, item 3. |
+| POST | `/usuarios/entregas-pendentes/:id/concluir` | SA | Fecha uma pendência resolvida por fora. |
+
+`matriculados` são as contas que já existiam e ganharam matrícula no ano
+informado. É o que faz a virada de ano funcionar: sem esse quarto contador,
+reimportar a escola em 2027 marcaria todo mundo como `ignorados` e não criaria
+matrícula nenhuma. Quem decide se uma linha pode matricular é o papel da
+**conta**, não o da planilha: um arquivo marcando `ALUNO` no e-mail de um gestor
+é ignorado, nunca matricula o gestor.
+
+#### 5.2.1 Anos letivos — `/anos-letivos`
+
+Fora da redação original. Nasceu da decisão do §10, item 2: o ano corrente é
+dado virado pela secretaria no painel, não variável de ambiente.
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| GET | `/anos-letivos` | autenticado | Lista todos os anos cadastrados. |
+| GET | `/anos-letivos/corrente` | autenticado | O ano vigente. `409 ANO_LETIVO_NAO_CONFIGURADO` se não houver nenhum. |
+| POST | `/anos-letivos` | SA | `{ ano, inicioEm, fimEm }`. Janela invertida → `JANELA_INVALIDA`. |
+| PATCH | `/anos-letivos/:ano` | SA | Ajusta a janela. |
+| POST | `/anos-letivos/:ano/tornar-corrente` | SA | A virada de ano. Em transação: tira o `corrente` do anterior e põe neste. |
+
+> **Invariante frágil:** "exatamente um ano corrente" é garantido pelo
+> `AnosLetivosService`, não pelo banco — o Postgres precisaria de índice único
+> parcial, que o Prisma não declara. Esse service é o **único escritor
+> autorizado** da coluna `corrente`.
 
 ### 5.3 Cursos e segmentação — `/cursos`, `/segmentos`
 
@@ -382,11 +618,6 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 | POST | `/comunicados/:id/duplicar` | AD/GR | Cria rascunho a partir de um existente. |
 | POST | `/comunicados/verificar-conflitos` | AD/GR | **Dry-run.** Body igual ao de criação (+ `comunicadoId?` ao editar). Retorna conflitos potenciais sem persistir nada. Chamar em `onBlur` dos campos de data/segmento. |
 | GET | `/comunicados/:id/conflitos` | AD/GR/SA | Conflitos abertos e resolvidos daquele comunicado. |
-
-`matriculados` são as contas que já existiam e ganharam matrícula no ano
-informado. É o que faz a virada de ano funcionar: sem esse quarto contador,
-reimportar a escola em 2027 marcaria todo mundo como `ignorados` e não criaria
-matrícula nenhuma.
 
 #### 5.4.1 Corpo de `POST /comunicados`
 
@@ -736,6 +967,8 @@ src/
 1. Prisma schema + migrations + seed (1 SA, 3 cursos, ~30 alunos fake)
 2. `auth` completo (login, refresh, guards, troca de senha obrigatória)
 3. `usuarios` + `cursos` + importação em lote
+3b. `anos-letivos`, virada de ano e fila de entrega de credenciais (§5.2.1) —
+    não tinha passo próprio; nasceu das decisões do §10, itens 2 e 3.
 4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`
 5. Publicação + fan-out de agenda (sem conflito ainda)
 6. `agenda` do aluno + dispensas

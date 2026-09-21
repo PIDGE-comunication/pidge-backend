@@ -3,8 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-08-17 · branch `main` · a tarefa 5 está na árvore
-de trabalho, ainda sem commit
+**Última atualização:** 2026-09-21 · branch `main`, com as tarefas 1 a 5
+commitadas e no GitHub · próximo passo: **tarefa 6, agenda do aluno**
 
 ---
 
@@ -19,6 +19,11 @@ de trabalho, ainda sem commit
 > ⚠️ O bloco de estrutura do `CLAUDE.md` ainda descreve um `apps/web` com o
 > Next.js. Esse diretório **não existe aqui** — o frontend fica em repositório
 > separado. Este repositório é só a API.
+
+> ⚠️ **Mais de uma pessoa trabalha neste repositório.** Antes de começar, dê
+> `git pull` e crie uma branch por tarefa (`tarefa-6-agenda-do-aluno`). Ao
+> terminar, atualize este arquivo e a lista da seção 3 — é por ele que a próxima
+> pessoa descobre onde você parou.
 
 ---
 
@@ -43,6 +48,10 @@ npm run build -w apps/api     # deve passar sem warning
 npm run test -w apps/api      # 242 unitários
 npm run test:e2e -w apps/api  # 153 e2e, exigem Postgres no ar
 ```
+
+Os três passaram em 2026-09-21, nestes números exatos. Se você clonou e algum
+falha antes de você escrever qualquer linha, o problema é de ambiente (Postgres
+fora do ar, `.env` incompleto, migrations não aplicadas) — não de código.
 
 Os e2e rodam **em série** (`maxWorkers: 1`) porque compartilham o banco. Eles
 criam os próprios dados e limpam no fim; se algum falhar no meio, pode sobrar
@@ -178,8 +187,8 @@ ele antes.
       janeiro é a secretaria, pelo painel, não alguém com acesso ao servidor.
 - [x] **A virada de ano acontece pela importação.** Reimportar a planilha com o
       `anoLetivo` novo cria as matrículas. O resultado tem quatro contadores:
-      `criados`, `matriculados`, `ignorados`, `erros`. *(Isso diverge do formato
-      documentado na §5.2, que só prevê três.)*
+      `criados`, `matriculados`, `ignorados`, `erros` — os quatro já estão
+      documentados na §5.2.
 - [x] **Entrega de credenciais é pela fila do Super Admin, não por e-mail.** A
       escola é uma ETEC; o e-mail é do Centro Paula Souza, em Microsoft 365, com
       SPF `-all`. O servidor da escola **não pode** enviar como
@@ -225,24 +234,41 @@ ele antes.
 
 ## 6. Em aberto — **precisa de decisão do dono do projeto**
 
-Sobrou pouco, e nada que trave código: em 17/08/2026 os pontos da §10 foram
-todos decididos, os códigos de erro entraram na tabela 4.1 e a transferência de
-turma passou a refazer a agenda. O que resta:
+Em 17/08/2026 os pontos da §10 foram todos decididos, os códigos de erro
+entraram na tabela 4.1 e a transferência de turma passou a refazer a agenda. O
+que resta, em ordem de urgência:
 
+- [ ] **Tarefa 6, buraco nº 1 — `GET /agenda/exportar.ics`.** A §5.8 pede o feed
+      iCalendar e não diz como gerá-lo. Dependência nova (`ics`) ou
+      `VCALENDAR` escrito à mão? **Trava a última rota da tarefa 6.** Detalhes
+      em `docs/pendencias-tecnicas.md`, item 11.
+- [ ] **Tarefa 6, buraco nº 2 — `POST /comunicados/:id/leitura` em
+      `INFORMATIVO`.** `lidoEm` mora em `ItemAgenda`, mas a §2.3 diz que
+      `INFORMATIVO` não vai para a agenda. Sem decisão, a rota não cobre o nível
+      mais comum do sistema, e o contador de não lidos do dashboard (§5.11) fica
+      sem base. **Trava parte da tarefa 6.** Mesmo item 11.
 - [ ] **Trocar a matrícula de alguém** (erro de digitação da secretaria) hoje só
       pelo banco: `PATCH /usuarios/:id/credenciais` só mexe no e-mail. Como a
-      matrícula virou login, vale decidir se essa rota passa a aceitá-la.
+      matrícula virou login, vale decidir se essa rota passa a aceitá-la. Não
+      trava nada.
+- [ ] **`POST /uploads` (§5.5)** entra depois da agenda e antes dos conflitos
+      (§11, passo 6b). Ao começar, decidir onde o arquivo é gravado, o tamanho
+      máximo e os tipos aceitos.
+- [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
+      nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
+      existir, varrer as escritas já feitas e acrescentar o log.
 
 O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
 indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
 provedor, é implementar `EntregadorDeCredenciais` e trocar o `useClass` do
 `EntregaModule` — nada mais.
-- [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
-      nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
-      existir, varrer as escritas já feitas e acrescentar o log.
-- [ ] **`POST /uploads` (§5.5)** entra depois da agenda e antes dos conflitos
-      (§11, passo 6b). Ao começar, decidir onde o arquivo é gravado, o tamanho
-      máximo e os tipos aceitos.
+
+### Dívida técnica vencida, que não precisa de decisão
+
+- [ ] **e2e de `403 TROCA_DE_SENHA_OBRIGATORIA`.** Devia ter entrado na tarefa 3,
+      quando surgiu a primeira rota protegida. Conferido em 21/09/2026: nenhum
+      dos 5 suites e2e exercita o 403. É curto e é a primeira coisa a fazer de
+      quem pega o projeto agora. Ver `docs/pendencias-tecnicas.md`, item 6.
 
 ---
 
@@ -304,22 +330,47 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
   borda. Não use `new Date()` em regra de negócio testável — injete o
   `RelogioService`.
 
-### Próximo passo natural
+### Próximo passo
 
-**Tarefa 6: `agenda` do aluno + dispensas (§5.8 e §6.4).** As peças prontas:
+**Tarefa 6: `agenda` do aluno + dispensas (§5.8 e §6.4).**
 
-- `FanOutService` (`src/agenda/fan-out.service.ts`) — já materializa
-  `ItemAgenda` na publicação, já limpa em `despublicar`/`DELETE` e já replica
-  os obrigatórios vigentes para aluno matriculado depois (§2.4).
+As oito rotas, todas de `ALUNO`:
+
+| Rota | O que faz | Erro previsto |
+|---|---|---|
+| `GET /agenda` | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=` | — |
+| `GET /agenda/proximos` | próximos 5 `CONFIRMADO`, para o dashboard | — |
+| `GET /agenda/exportar.ics` | feed iCalendar dos `CONFIRMADO` | **decisão pendente, seção 6** |
+| `POST /comunicados/:id/agenda` | marca `OPCIONAL`, idempotente | — |
+| `DELETE /comunicados/:id/agenda` | desmarca | `422 DISPENSA_NAO_PERMITIDA` se `OBRIGATORIO` |
+| `POST /comunicados/:id/dispensa` | `{ justificativa }`, mín. 10 caracteres | `422 JUSTIFICATIVA_OBRIGATORIA` |
+| `DELETE /comunicados/:id/dispensa` | cancela a dispensa, volta a `CONFIRMADO` | — |
+| `POST /comunicados/:id/leitura` | grava `lidoEm` | **decisão pendente, seção 6** |
+
+As peças que já existem e **devem ser reusadas, não reescritas**:
+
+- `FanOutService` (`src/agenda/fan-out.service.ts`) — materializa `ItemAgenda` na
+  publicação, limpa em `despublicar`/`DELETE` e replica os obrigatórios vigentes
+  para aluno matriculado depois (§2.4). A tarefa 6 **não** mexe em item
+  `automatico: true` a não ser pela dispensa.
 - `SegmentacaoService.segmentosQueAlcancam()` — "que comunicados alcançam este
-  aluno", que é o recorte da agenda e do mural.
-- `UsuariosService.agendaDe()` — a visão de auditoria do Super Admin, que a
-  serialização da tarefa 6 precisa acompanhar.
+  aluno", que é o recorte da agenda e do mural. Ver armadilha nº 1.
+- `ComunicadoPolicyService.garantirPodeVer()` — a regra de "o aluno pode abrir
+  este comunicado" já está escrita e testada. Marcar na agenda exige a mesma
+  checagem.
+- `UsuariosService.agendaDe()` — a visão de auditoria do SA (§5.2). A
+  serialização da tarefa 6 deve convergir com ela, não divergir.
+- `CODIGOS_DE_ERRO` já tem `DISPENSA_NAO_PERMITIDA` e
+  `JUSTIFICATIVA_OBRIGATORIA` com as classes correspondentes.
 
-O que falta na agenda: marcar e desmarcar `OPCIONAL` (`automatico: false`),
-dispensa justificada de `OBRIGATORIO` (§6.4, mínimo de 10 caracteres),
-`lidoEm`, e o export ICS.
+**A distinção que organiza o módulo inteiro:** `automatico: true` é item criado
+pelo fan-out a partir de um `OBRIGATORIO`; o aluno só pode dispensá-lo, nunca
+apagá-lo. `automatico: false` é item que o aluno marcou de um `OPCIONAL`; esse
+ele apaga à vontade e o fan-out nunca toca. Trocar os dois é o jeito mais fácil
+de quebrar este módulo.
 
-Depois dela vem a **tarefa 7 (conflitos)**, que fecha os passos 3, 4b e 4c da
-§6.2 — o `POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas
-hoje não há o que confirmar.
+Depois dela vem a **tarefa 6b (uploads, §5.5)** e então a **tarefa 7
+(conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 — o
+`POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não há
+o que confirmar. O seed já traz dois comunicados propositalmente sobrepostos
+como fixture dessa tarefa.

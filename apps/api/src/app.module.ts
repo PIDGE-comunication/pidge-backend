@@ -30,7 +30,9 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     ConfigModule.forRoot({ isGlobal: true, envFilePath: CAMINHO_DO_ENV }),
     ComumModule,
 
-    // Módulos de domínio (seção 9 da especificação). Ainda sem controllers.
+    // Módulos de domínio (seção 9 da especificação). ConflitosModule,
+    // AutorizacoesModule, NotificacoesModule, UploadsModule, AuditoriaModule e
+    // DashboardModule ainda são cascas vazias, registradas para fixar o desenho.
     AuthModule,
     UsuariosModule,
     CursosModule,
@@ -52,9 +54,10 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     // Cascata de guards da seção 4, nesta ordem: autentica, checa se a troca
     // de senha está pendente e só então confere o papel.
     //
-    // Falta o PolicyGuard (posse/escopo por recurso), que entra depois do
-    // PapeisGuard quando existir o primeiro recurso com dono, na tarefa 4.
-    // Ver docs/pendencias-tecnicas.md, item 1.
+    // O terceiro elo da cascata — o PolicyGuard, de posse e escopo por recurso
+    // — existe desde a tarefa 4 como ComunicadoPolicyService, e não como guard:
+    // toda regra dele depende do recurso já carregado. É divergência de forma,
+    // não de efeito. Ver docs/pendencias-tecnicas.md, item 1.
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
     { provide: APP_GUARD, useExisting: TrocaDeSenhaGuard },
     { provide: APP_GUARD, useExisting: PapeisGuard },
