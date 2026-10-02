@@ -16,6 +16,7 @@ import {
 } from './tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
 import { FanOutService } from '../agenda/fan-out.service';
+import { SELECAO_DO_ITEM } from '../agenda/tipos';
 import { AuthService } from '../auth/auth.service';
 import { SenhaService } from '../auth/senha.service';
 import {
@@ -365,8 +366,8 @@ export class UsuariosService {
   /**
    * `GET /usuarios/:id/agenda` — leitura de auditoria (§5.2).
    *
-   * Devolve os itens crus, com o comunicado embutido. A serialização definitiva
-   * da agenda é do módulo `agenda` (tarefa 6) e as duas devem convergir.
+   * Devolve os itens crus, com o comunicado embutido, na mesma serialização da
+   * agenda do aluno (§5.8) — inclusive os que são só registro de leitura.
    */
   async agendaDe(
     id: string,
@@ -379,25 +380,7 @@ export class UsuariosService {
     const [dados, total] = await this.prisma.$transaction([
       this.prisma.itemAgenda.findMany({
         where,
-        select: {
-          id: true,
-          status: true,
-          automatico: true,
-          justificativa: true,
-          dispensadoEm: true,
-          lidoEm: true,
-          criadoEm: true,
-          comunicado: {
-            select: {
-              id: true,
-              titulo: true,
-              nivel: true,
-              inicioEvento: true,
-              fimEvento: true,
-              local: true,
-            },
-          },
-        },
+        select: SELECAO_DO_ITEM,
         orderBy: { criadoEm: paginacao.ordem },
         skip: paginacao.pular,
         take: paginacao.limite,

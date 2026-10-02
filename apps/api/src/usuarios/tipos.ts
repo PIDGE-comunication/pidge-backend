@@ -1,11 +1,6 @@
-import {
-  NivelObrig,
-  Papel,
-  Serie,
-  StatusItemAgenda,
-  TipoDeCredencial,
-  Turno,
-} from '@prisma/client';
+import { Papel, Serie, TipoDeCredencial, Turno } from '@prisma/client';
+
+import type { ItemDeAgenda } from '../agenda/tipos';
 
 export interface CursoResumido {
   id: string;
@@ -64,21 +59,11 @@ export interface EntregaPendenteDaFila {
   };
 }
 
-/** Item de `GET /usuarios/:id/agenda`, a visão de auditoria do Super Admin. */
-export interface ItemDeAgendaAuditado {
-  id: string;
-  status: StatusItemAgenda;
-  automatico: boolean;
-  justificativa: string | null;
-  dispensadoEm: Date | null;
-  lidoEm: Date | null;
-  criadoEm: Date;
-  comunicado: {
-    id: string;
-    titulo: string;
-    nivel: NivelObrig;
-    inicioEvento: Date | null;
-    fimEvento: Date | null;
-    local: string | null;
-  };
-}
+/**
+ * Item de `GET /usuarios/:id/agenda`, a visão de auditoria do Super Admin.
+ *
+ * É o mesmo formato da agenda do aluno (§5.8). A diferença está no recorte: a
+ * auditoria traz também os registros de leitura, que não estão na agenda
+ * (§5.8.1) — `automatico` e `marcadoEm` dizem qual é qual.
+ */
+export type ItemDeAgendaAuditado = ItemDeAgenda;

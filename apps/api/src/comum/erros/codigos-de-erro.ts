@@ -37,6 +37,8 @@ export const CODIGOS_DE_ERRO = {
   ANO_LETIVO_NAO_CONFIGURADO: HttpStatus.CONFLICT,
   PLANILHA_INVALIDA: HttpStatus.UNPROCESSABLE_ENTITY,
   ANEXO_INVALIDO: HttpStatus.UNPROCESSABLE_ENTITY,
+  // Incorporado em 01/10/2026, com a agenda do aluno (§5.8).
+  NIVEL_INCOMPATIVEL: HttpStatus.UNPROCESSABLE_ENTITY,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoDeErro = keyof typeof CODIGOS_DE_ERRO;

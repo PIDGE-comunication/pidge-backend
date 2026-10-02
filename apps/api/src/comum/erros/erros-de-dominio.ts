@@ -343,3 +343,25 @@ export class AnexoInvalido extends ErroDeDominio {
     super('ANEXO_INVALIDO', mensagem, CODIGOS_DE_ERRO.ANEXO_INVALIDO, detalhes);
   }
 }
+
+/*
+ * Incorporado à tabela 4.1 em 01/10/2026, com a agenda do aluno (§5.8).
+ */
+
+/**
+ * 422 — ato de agenda que não cabe no nível do comunicado: marcar o que não é
+ * `OPCIONAL` (ou não tem evento) e dispensar o que não é `OBRIGATORIO`.
+ */
+export class NivelIncompativel extends ErroDeDominio {
+  constructor(
+    mensagem = 'O nível deste comunicado não permite esta ação.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'NIVEL_INCOMPATIVEL',
+      mensagem,
+      CODIGOS_DE_ERRO.NIVEL_INCOMPATIVEL,
+      detalhes,
+    );
+  }
+}
