@@ -337,6 +337,70 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  // Antes de `POST /auth/trocar-senha`, que zera a flag da conta pendente.
+  describe('senha provisória fora de /auth (tabela 4.1)', () => {
+    it('barra rota protegida com 403 TROCA_DE_SENHA_OBRIGATORIA', async () => {
+      const { accessToken } = await autenticar(EMAIL_PENDENTE);
+
+      // `GET /cursos` é de qualquer autenticado: o que barra é a senha, não o papel.
+      const { body } = await request(servidor)
+        .get('/api/v1/cursos')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(403);
+
+      expect(body).toMatchObject({
+        statusCode: 403,
+        codigo: 'TROCA_DE_SENHA_OBRIGATORIA',
+        caminho: '/api/v1/cursos',
+      });
+    });
+
+    it('a mesma sessão barrada segue com /auth/eu e /auth/logout liberadas', async () => {
+      const { accessToken, refresh } = await autenticar(EMAIL_PENDENTE);
+
+      await request(servidor)
+        .get('/api/v1/cursos')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(403);
+
+      await request(servidor)
+        .get(`${BASE}/eu`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+
+      await request(servidor)
+        .post(`${BASE}/logout`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .set('Cookie', refresh)
+        .expect(204);
+    });
+
+    it('trocar a senha destrava a rota que estava barrada', async () => {
+      const { accessToken } = await autenticar(EMAIL_PENDENTE);
+
+      await request(servidor)
+        .post(`${BASE}/trocar-senha`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ senhaAtual: SENHA, novaSenha: NOVA_SENHA })
+        .expect(204);
+
+      const depois = await autenticar(EMAIL_PENDENTE, NOVA_SENHA);
+      await request(servidor)
+        .get('/api/v1/cursos')
+        .set('Authorization', `Bearer ${depois.accessToken}`)
+        .expect(200);
+
+      // Devolve a conta ao estado pendente: o bloco seguinte parte dele.
+      await prisma.usuario.update({
+        where: { email: EMAIL_PENDENTE },
+        data: {
+          senhaHash: await argon2.hash(SENHA),
+          precisaTrocarSenha: true,
+        },
+      });
+    });
+  });
+
   describe('POST /auth/trocar-senha', () => {
     it('recusa quando a senha atual está errada', async () => {
       const { accessToken } = await autenticar();
