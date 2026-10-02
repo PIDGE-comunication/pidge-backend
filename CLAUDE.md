@@ -48,6 +48,8 @@ pidge/
 
 **Erros.** Nunca lançar `HttpException` genérica. Usar as exceções de domínio de `src/comum/erros/`, que carregam o `codigo` da tabela 4.1 da especificação.
 
+**Commits.** Conventional Commits, em português: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`. O título diz o que mudou; o corpo explica o porquê. Sem linha de co-autoria de assistente de IA.
+
 **Frontend.** CSS sempre em `.module.css` — nunca styled-components, nunca CSS global fora de `globals.css`. Route groups entre parênteses. Design editorial já definido: Playfair Display (títulos) + Liberation Sans (corpo), laranja `#E8620A` / `#F97316`.
 
 ## Regras de ouro

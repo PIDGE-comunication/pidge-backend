@@ -3,8 +3,9 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-09-21 · branch `main`, com as tarefas 1 a 5
-commitadas e no GitHub · próximo passo: **tarefa 6, agenda do aluno**
+**Última atualização:** 2026-10-01 · branch `tarefa-6-agenda-do-aluno`, com a
+tarefa 6 pronta e **ainda não mergeada em `main`** · próximo passo: **tarefa 6b,
+uploads** — que começa por perguntas ao dono do projeto
 
 ---
 
@@ -45,11 +46,11 @@ Todos os comandos `npx prisma …` rodam **da raiz**, não de `apps/api` — o
 
 ```bash
 npm run build -w apps/api     # deve passar sem warning
-npm run test -w apps/api      # 242 unitários
-npm run test:e2e -w apps/api  # 153 e2e, exigem Postgres no ar
+npm run test -w apps/api      # 292 unitários
+npm run test:e2e -w apps/api  # 202 e2e, exigem Postgres no ar
 ```
 
-Os três passaram em 2026-09-21, nestes números exatos. Se você clonou e algum
+Os três passaram em 2026-10-01, nestes números exatos. Se você clonou e algum
 falha antes de você escrever qualquer linha, o problema é de ambiente (Postgres
 fora do ar, `.env` incompleto, migrations não aplicadas) — não de código.
 
@@ -86,7 +87,8 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] **3.5. Ano letivo, virada de ano e fila de credenciais** *(não está na §11; nasceu das decisões da §10)*
 - [x] **4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`**
 - [x] **5. Publicação + fan-out de agenda** *(sem conflito ainda)*
-- [ ] **6. `agenda` do aluno + dispensas**
+- [x] **6. `agenda` do aluno + dispensas** — sem notificação nem log de auditoria, que são da tarefa 9
+- [ ] **6b. `uploads` (§5.5)**
 - [ ] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [ ] **8. `autorizacoes` do grêmio**
 - [ ] **9. `notificacoes` + `auditoria` + `dashboard`**
@@ -123,7 +125,7 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [x] `POST /usuarios/:id/resetar-senha`
 - [x] `PATCH /usuarios/:id/status`
 - [x] `DELETE /usuarios/:id` — soft delete com anonimização de e-mail
-- [x] `GET /usuarios/:id/agenda` — responde vazio até o fan-out existir
+- [x] `GET /usuarios/:id/agenda` — mesma serialização da agenda do aluno; traz também os registros de leitura
 - [x] `GET /usuarios/entregas-pendentes` *(fora da §5.2 — ver seção 5)*
 - [x] `POST /usuarios/entregas-pendentes/:id/concluir` *(idem)*
 
@@ -158,19 +160,28 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [ ] `POST /comunicados/verificar-conflitos` — tarefa 7
 - [ ] `GET /comunicados/:id/conflitos` — tarefa 7
 
+### `/agenda` (§5.8) — completo, tudo restrito a `ALUNO`
+
+- [x] `GET /agenda` — `de`/`ate` pela janela do evento, envelope da §4
+- [x] `GET /agenda/proximos`
+- [x] `GET /agenda/exportar.ics`
+- [x] `POST /comunicados/:id/agenda`
+- [x] `DELETE /comunicados/:id/agenda`
+- [x] `POST /comunicados/:id/dispensa` — falta notificar o autor e gravar log (tarefa 9)
+- [x] `DELETE /comunicados/:id/dispensa`
+- [x] `POST /comunicados/:id/leitura`
+
 ### Ainda não iniciados
 
-- [ ] `/uploads` (§5.5)
+- [ ] `/uploads` (§5.5) — tarefa 6b
 - [ ] `/autorizacoes` (§5.6) — tarefa 8
 - [ ] `/conflitos` (§5.7) — tarefa 7
-- [ ] `/agenda` (§5.8) — tarefa 6
 - [ ] `/comunicados/:id/participantes` e `/metricas` (§5.9) — tarefa 10
 - [ ] `/notificacoes` (§5.10) — tarefa 9
 - [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
 
 Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
-`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`, `uploads`. O `agenda`
-tem só o `FanOutService`; as rotas de `/agenda` são da tarefa 6.
+`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`, `uploads`.
 
 ---
 
@@ -220,6 +231,16 @@ ele antes.
 - [x] **`GET /agenda/exportar.ics` é montado à mão**, sem dependência nova. Seis
       campos de `VEVENT`. Os detalhes que o formato cobra — CRLF, UTC, escape,
       `UID` estável — estão em `docs/pendencias-tecnicas.md`, item 11.
+- [x] **As lacunas da §5.8 foram fechadas em 01/10/2026** e viraram a
+      **§5.8.2**: código novo `NIVEL_INCOMPATIVEL` (422) para ato de agenda no
+      nível errado; `OPCIONAL` sem evento não se marca; `visao` é dica do front
+      e não muda a consulta; `GET /agenda` é o envelope paginado da §4, com
+      `de`/`ate` sobre a janela do evento; "próximo" é evento que ainda não
+      terminou. O porquê de cada uma, e o que a implementação decidiu por conta
+      própria, está em `docs/pendencias-tecnicas.md`, item 12.
+- [x] **Commits em Conventional Commits** (`feat:`, `fix:`, `test:`, `docs:`…),
+      em português, sem linha de co-autoria de assistente. Decidido em
+      01/10/2026 e escrito no `CLAUDE.md`.
 - [x] **Fan-out de agenda em escrita, nunca on-read.** É o que a §2.4 manda. A
       sincronização é idempotente e só mexe em item `automatico: true`: o que o
       aluno marcar por conta própria (tarefa 6) é dele. `despublicar` e `DELETE`
@@ -253,24 +274,49 @@ que resta, em ordem de urgência:
       pelo banco: `PATCH /usuarios/:id/credenciais` só mexe no e-mail. Como a
       matrícula virou login, vale decidir se essa rota passa a aceitá-la. Não
       trava nada.
-- [ ] **`POST /uploads` (§5.5)** entra depois da agenda e antes dos conflitos
-      (§11, passo 6b). Ao começar, decidir onde o arquivo é gravado, o tamanho
-      máximo e os tipos aceitos.
-- [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
-      nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
-      existir, varrer as escritas já feitas e acrescentar o log.
+- [ ] **`POST /uploads` (§5.5) é a próxima tarefa** e não começa sem três
+      respostas: onde o arquivo é gravado, o tamanho máximo e os tipos aceitos.
+      A §5.5 já sugere 5 MB e png/jpeg/webp/pdf — falta confirmar, e falta o
+      "onde".
+- [ ] **Três pontos da agenda que a tarefa 6 levantou e não decidiu**
+      (`docs/pendencias-tecnicas.md`, item 12, "Ficou devendo"): comunicado
+      **arquivado** com evento futuro continua em `/agenda/proximos` e no
+      `.ics`; `OPCIONAL` **marcado** cuja segmentação depois exclui o aluno fica
+      preso na agenda dele; e `despublicar` apaga os registros de leitura junto
+      com a agenda. Nenhum trava a 6b.
+- [ ] **O `.ics` só serve para download.** A rota exige `Bearer`, e aplicativo
+      de calendário não manda cabeçalho. Assinar a agenda no celular é escopo
+      novo.
+- [ ] **`LogAuditoria` da publicação (§6.2) e da dispensa (§6.4)**, e a
+      notificação `DISPENSA_REGISTRADA`, estão em pé para a tarefa 9: nenhuma
+      escrita do sistema registra log nem notifica ainda. Quando os módulos
+      existirem, varrer as escritas já feitas — `ComunicadosService.publicar` e
+      `AgendaService.dispensar` são as duas que a especificação nomeia.
 
 O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
 indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
 provedor, é implementar `EntregadorDeCredenciais` e trocar o `useClass` do
 `EntregaModule` — nada mais.
 
-### Dívida técnica vencida, que não precisa de decisão
+### Dívida técnica vencida
 
-- [ ] **e2e de `403 TROCA_DE_SENHA_OBRIGATORIA`.** Devia ter entrado na tarefa 3,
-      quando surgiu a primeira rota protegida. Conferido em 21/09/2026: nenhum
-      dos 5 suites e2e exercita o 403. É curto e é a primeira coisa a fazer de
-      quem pega o projeto agora. Ver `docs/pendencias-tecnicas.md`, item 6.
+Nenhuma. O e2e de `403 TROCA_DE_SENHA_OBRIGATORIA` foi pago em 01/10/2026
+(`test/auth.e2e-spec.ts`).
+
+### Ambiente: `npm` ou `pnpm`?
+
+O commit `4e199f4` adicionou dois `pnpm-lock.yaml` (raiz e `apps/api`), mas o
+repositório continua sendo **npm workspaces**, com `package-lock.json`, e não há
+`pnpm-workspace.yaml`. Instalar com `pnpm install` em cada pasta gera dois
+`node_modules` independentes, e aí `npx prisma db seed` falha da raiz: o Prisma
+Client é gerado no `node_modules` de `apps/api` e o seed procura no da raiz
+(`Module '"@prisma/client"' has no exported member 'PrismaClient'`). Saídas:
+
+- instalar com `npm install` na raiz, como o README manda; ou
+- manter o pnpm e rodar o seed por dentro de `apps/api`:
+  `cd apps/api && TS_NODE_COMPILER_OPTIONS='{"module":"CommonJS"}' node --env-file=../../.env -r ts-node/register prisma/seed.ts`
+
+Falta decidir qual dos dois gerenciadores fica, e apagar o lockfile do outro.
 
 ---
 
@@ -306,6 +352,16 @@ Coisas que já morderam. Leia antes de mexer nas áreas correspondentes.
    `v4()` sem argumentos, num caminho de escrita que nunca executamos. Tentativa
    de `overrides` no npm não pegou.
 
+8. **`ESTA_NA_AGENDA` vai sempre dentro de um `AND`.** A regra da §5.8.1 é um
+   `OR` (`automatico` ou `marcadoEm`), e `where` do Prisma só tem uma chave
+   `OR`: espalhar a constante direto no objeto faz o próximo filtro com `OR`
+   sobrescrevê-la em silêncio, e a agenda passa a mostrar registro de leitura.
+   Use `AND: [ESTA_NA_AGENDA]`, como o `AgendaService` faz.
+9. **Item automático o aluno só dispensa; item marcado o fan-out nunca toca.**
+   `AgendaService.desmarcar` filtra `automatico: false` e
+   `FanOutService.sincronizar` filtra `automatico: true`. Trocar os dois é o
+   jeito mais fácil de quebrar o módulo.
+
 ---
 
 ## 8. Como trabalhar aqui
@@ -328,62 +384,41 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 - **`strict: true`, `any` proibido.** Use `unknown` e refine.
 - **Nunca lance `HttpException` genérica** — use as exceções de
   `src/comum/erros/`, que carregam o `codigo` da tabela 4.1.
+- **Commits em Conventional Commits** (`feat:`, `fix:`, `test:`, `docs:`…), em
+  português, com o porquê no corpo e sem co-autoria de assistente.
 - **Datas sempre em UTC no banco**, convertidas para `America/Sao_Paulo` só na
   borda. Não use `new Date()` em regra de negócio testável — injete o
   `RelogioService`.
 
 ### Próximo passo
 
-**Tarefa 6: `agenda` do aluno + dispensas (§5.8 e §6.4).**
+**Tarefa 6b: `uploads` (§5.5).** Duas rotas: `POST /uploads` (AD/GR/SA,
+`multipart/form-data`) e `DELETE /uploads/:id` (autor / SA, remove upload órfão).
 
-As oito rotas, todas de `ALUNO`:
+**Não comece sem perguntar ao dono do projeto:**
 
-| Rota | O que faz | Erro previsto |
-|---|---|---|
-| `GET /agenda` | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=` | — |
-| `GET /agenda/proximos` | próximos 5 `CONFIRMADO`, para o dashboard | — |
-| `GET /agenda/exportar.ics` | feed iCalendar dos `CONFIRMADO`, montado à mão | — |
-| `POST /comunicados/:id/agenda` | marca `OPCIONAL` (preenche `marcadoEm`), idempotente | — |
-| `DELETE /comunicados/:id/agenda` | desmarca (zera `marcadoEm`, preserva a linha) | `422 DISPENSA_NAO_PERMITIDA` se `OBRIGATORIO` |
-| `POST /comunicados/:id/dispensa` | `{ justificativa }`, mín. 10 caracteres | `422 JUSTIFICATIVA_OBRIGATORIA` |
-| `DELETE /comunicados/:id/dispensa` | cancela a dispensa, volta a `CONFIRMADO` | — |
-| `POST /comunicados/:id/leitura` | grava `lidoEm`, criando o item se não houver | — |
+1. **Onde o arquivo é gravado?** Disco do servidor da escola, volume do Docker,
+   ou armazenamento externo. Decide também como a `url` do `Anexo` é servida.
+2. **Tamanho máximo.** A §5.5 diz 5 MB — confirmar.
+3. **Tipos aceitos.** A §5.5 diz `image/png`, `image/jpeg`, `image/webp` e
+   `application/pdf` — confirmar.
+4. **Quem é o "autor" de um upload órfão?** A §5.5 diz que `DELETE /uploads/:id`
+   é de "autor / SA", mas `Anexo` **não tem coluna de quem enviou**, e anexo
+   órfão não tem comunicado de onde tirar o autor. Ou entra um `enviadoPorId`
+   (mudança de schema, pedir antes), ou a regra muda.
 
-Nenhuma delas está travada: os dois buracos da §5.8 foram decididos em
-21/09/2026 e viraram a **§5.8.1** da especificação. A migration de `marcadoEm`
-já está aplicada — a coluna existe e nenhum código a usa ainda.
+O que já existe e deve ser reusado:
 
-As peças que já existem e **devem ser reusadas, não reescritas**:
+- O model `Anexo`, com `comunicadoId` nulável justamente para o upload existir
+  antes de ser vinculado.
+- `ComunicadosService.validarAnexos` e o `anexosIds` de `POST`/`PATCH
+  /comunicados` — o vínculo já funciona e já tem e2e ("vincula anexo órfão").
+- `ANEXO_INVALIDO` (422) na tabela 4.1.
+- `@types/multer` já está nas `devDependencies`, e o `multer` vem com o
+  `@nestjs/platform-express`: o `multipart` não pede dependência nova.
 
-- `FanOutService` (`src/agenda/fan-out.service.ts`) — materializa `ItemAgenda` na
-  publicação, limpa em `despublicar`/`DELETE` e replica os obrigatórios vigentes
-  para aluno matriculado depois (§2.4). A tarefa 6 **não** mexe em item
-  `automatico: true` a não ser pela dispensa.
-- `SegmentacaoService.segmentosQueAlcancam()` — "que comunicados alcançam este
-  aluno", que é o recorte da agenda e do mural. Ver armadilha nº 1.
-- `ComunicadoPolicyService.garantirPodeVer()` — a regra de "o aluno pode abrir
-  este comunicado" já está escrita e testada. Marcar na agenda exige a mesma
-  checagem.
-- `UsuariosService.agendaDe()` — a visão de auditoria do SA (§5.2). A
-  serialização da tarefa 6 deve convergir com ela, não divergir.
-- `CODIGOS_DE_ERRO` já tem `DISPENSA_NAO_PERMITIDA` e
-  `JUSTIFICATIVA_OBRIGATORIA` com as classes correspondentes.
-
-**A distinção que organiza o módulo inteiro** (§5.8.1), em três linhas:
-
-| `automatico` | `marcadoEm` | O que é | Na agenda? |
-|:--:|:--:|---|:--:|
-| `true` | — | veio do fan-out de um `OBRIGATORIO` | **sim** |
-| `false` | preenchido | o aluno marcou um `OPCIONAL` | **sim** |
-| `false` | `null` | só registro de leitura | **não** |
-
-Item `automatico: true` o aluno só pode **dispensar**, nunca apagar — e a
-dispensa não remove nada, só muda o status para `DISPENSADO`. Item marcado por
-ele, o fan-out nunca toca. Trocar os dois é o jeito mais fácil de quebrar este
-módulo.
-
-Depois dela vem a **tarefa 6b (uploads, §5.5)** e então a **tarefa 7
-(conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 — o
-`POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não há
-o que confirmar. O seed já traz dois comunicados propositalmente sobrepostos
-como fixture dessa tarefa.
+Depois vem a **tarefa 7 (conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 —
+o `POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não
+há o que confirmar. O seed já traz dois comunicados propositalmente sobrepostos
+como fixture dessa tarefa. A agenda do aluno (tarefa 6) não precisa mudar para
+ela.

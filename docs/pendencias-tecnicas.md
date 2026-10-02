@@ -250,9 +250,14 @@ A especificação não define política. O valor está isolado em
 
 ---
 
-## 6. Cobertura e2e de `TROCA_DE_SENHA_OBRIGATORIA` — **em aberto e já acionável**
+## 6. Cobertura e2e de `TROCA_DE_SENHA_OBRIGATORIA` — **resolvido**
 
-**Status:** coberto só em teste unitário. **Dívida vencida.**
+**Status:** pago em 01/10/2026, em `test/auth.e2e-spec.ts` (bloco "senha
+provisória fora de /auth"): conta com `precisaTrocarSenha = true` leva
+`403 TROCA_DE_SENHA_OBRIGATORIA` em `GET /cursos`, segue com `/auth/eu` e
+`/auth/logout` liberadas, e trocar a senha destrava a rota. O helper
+`criarUsuario` não precisou mudar — o suite de auth já tinha a conta pendente.
+O texto abaixo fica como histórico.
 
 Por decisão de projeto, `/auth/eu`, `/auth/logout` e `/auth/trocar-senha` são
 liberadas para quem está com senha provisória. Enquanto só existiam rotas de
@@ -367,3 +372,81 @@ regra virou a **§5.8.1 da especificação**; aqui fica só o porquê.
    **Consequência para a tarefa 9:** o contador de não lidos do dashboard
    (§5.11) conta `ItemAgenda` com `lidoEm IS NULL`, e não só os que estão na
    agenda — senão informativo nunca entra na conta.
+
+---
+
+## 12. Tarefa 6 (agenda do aluno): o que foi decidido e o que ficou devendo
+
+**Status:** implementada em 01/10/2026. As regras viraram a **§5.8.2 da
+especificação**; aqui fica o porquê e o que sobrou.
+
+### Decidido pelo dono do projeto, em 01/10/2026
+
+1. **Código novo `NIVEL_INCOMPATIVEL` (422)** para `POST /agenda` em
+   não-`OPCIONAL` e `POST /dispensa` em não-`OBRIGATORIO`. As alternativas eram
+   esticar `DISPENSA_NAO_PERMITIDA` ou `SEM_PERMISSAO`, e as duas misturavam
+   "nível errado" com outra coisa.
+2. **`OPCIONAL` sem evento não entra na agenda**, pela §2.1. Mesmo código.
+3. **`visao` não muda a consulta**; `GET /agenda` é sempre o envelope da §4.
+   Fazer `visao` calcular "mês corrente" ou "semana corrente" no servidor
+   obrigaria a decidir fuso e primeiro dia da semana — o front já sabe os dois e
+   manda `de`/`ate`.
+4. **`/agenda/proximos` usa `fimEvento >= agora`.**
+
+### Decidido na implementação, sem estar na especificação
+
+São leituras do que a §5.8 deixava implícito. Se alguma estiver errada, é troca
+localizada no `AgendaService`.
+
+5. **As cinco rotas de escrita passam por `garantirPodeVer`.** O handoff pedia
+   isso para "marcar"; ficou igual para desmarcar, dispensar, cancelar dispensa
+   e ler. Sem a checagem, um aluno descobriria o nível de comunicado de outra
+   turma pela diferença entre o `422` e o `204`.
+6. **`DELETE` idempotente, `204`.** A §5.8 chama o `POST /agenda` de idempotente
+   e não diz nada do resto.
+7. **Justificativa sem os espaços das pontas.** Dez espaços não são
+   justificativa. O mínimo mora em `TAMANHO_MINIMO_DA_JUSTIFICATIVA`.
+8. **Primeira leitura e primeira marcação prevalecem.**
+9. **`UID` do `.ics` pelo id do comunicado**, não do item: `despublicar` apaga os
+   itens e `publicar` recria com outro id, o que duplicaria o evento no
+   calendário do aluno.
+10. **Linhas do `.ics` dobradas em 75 octetos** (RFC 5545, §3.1), sem partir
+    caractere acentuado. O item 11 não listava; título longo estourava o limite.
+11. **Item que falta é criado como o fan-out criaria.** O fan-out pula conta
+    desativada; se ela for reativada depois, o aluno abre um `OBRIGATORIO` sem
+    ter `ItemAgenda`. `POST /dispensa` e `POST /leitura` criam o item com
+    `automatico: true` nesse caso, para um obrigatório nunca ficar fora da
+    agenda (§2.3). Em `INFORMATIVO` e `OPCIONAL` a leitura cria com
+    `automatico: false`, como a §5.8.1 manda.
+12. **`ComunicadoPolicyService` passou a ser provida pelo `SegmentacaoModule`.**
+    `agenda` precisa dela e `comunicados` já importa `agenda`; é o mesmo ciclo
+    que criou o `SegmentacaoModule`, resolvido do mesmo jeito.
+13. **`GET /usuarios/:id/agenda` ganhou `marcadoEm`** e passou a usar a mesma
+    seleção da agenda do aluno (`SELECAO_DO_ITEM`, em `src/agenda/tipos.ts`). É
+    a convergência que o comentário de `agendaDe` pedia desde a tarefa 3.
+
+### Ficou devendo
+
+- **Notificação `DISPENSA_REGISTRADA` e `LogAuditoria` da dispensa (§6.4).** Os
+  dois módulos são da tarefa 9, como o log da publicação (item 10). Quando
+  existirem, `AgendaService.dispensar` é o ponto de entrada — e aí a escrita
+  passa a envolver mais de uma tabela e precisa de `$transaction`.
+- **`despublicar` apaga também os registros de leitura.** `FanOutService.limpar`
+  remove todo `ItemAgenda` do comunicado, e `lidoEm` mora lá. Republicar zera o
+  "lido" de todo mundo. Não é desta tarefa e ninguém decidiu se é o desejado.
+- **Comunicado arquivado continua na agenda, em `/proximos` e no `.ics`.** A
+  §5.4 manda `arquivar` manter o histórico da agenda, mas "encerrado
+  antecipadamente" com evento futuro ainda aparece como próximo. Precisa de
+  decisão.
+- **`OPCIONAL` marcado cuja segmentação muda depois.** O fan-out só mexe em item
+  automático, então o aluno que saiu do público continua com o item marcado na
+  agenda — e não consegue mais abrir o comunicado nem desmarcar (`403`). Precisa
+  de decisão: esconder da agenda, ou limpar a marcação na reedição.
+- **O feed `.ics` exige `Authorization: Bearer`.** Serve para baixar o arquivo
+  pelo front; não serve para *assinar* a agenda no Google Calendar ou no
+  celular, que não mandam cabeçalho. Assinatura exigiria URL com token próprio —
+  escopo novo, e coluna nova.
+- **Datas da resposta saem em UTC (`...Z`)**, como em todas as rotas desde a
+  tarefa 3, e não com o deslocamento de São Paulo que a §4 descreve. A agenda
+  seguiu o padrão existente para não divergir sozinha; corrigir é uma mudança
+  transversal, num interceptor de saída.

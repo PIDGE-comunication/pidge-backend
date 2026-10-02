@@ -536,12 +536,18 @@ model RedefinicaoDeSenha {
 | `ANO_LETIVO_NAO_CONFIGURADO` | 409 | Nenhum ano letivo marcado como corrente |
 | `PLANILHA_INVALIDA` | 422 | Arquivo de importação ilegível ou em formato não aceito |
 | `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado |
+| `NIVEL_INCOMPATIVEL` | 422 | Ato de agenda que o nível do comunicado não permite: marcar o que não é `OPCIONAL` (ou não tem evento), dispensar o que não é `OBRIGATORIO` |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
 não tinha como responder "curso com alunos vinculados", "e-mail já cadastrado"
 nem "id não existe" com os códigos originais. `POST /anos-letivos` com janela
 invertida e as cinco validações da §5.4.1 continuam reusando `JANELA_INVALIDA` e
 `SEGMENTO_VAZIO` — só se cria código novo quando a tabela realmente não cobre.
+
+`NIVEL_INCOMPATIVEL` entrou em 01/10/2026, com a agenda do aluno: a §5.8 diz que
+`POST /comunicados/:id/agenda` é "só para `OPCIONAL`" e a tabela não tinha o que
+responder a quem tenta com outro nível. `DISPENSA_NAO_PERMITIDA` continua
+exclusivo do `DELETE /comunicados/:id/agenda` em obrigatório.
 
 ---
 
@@ -694,12 +700,12 @@ dado virado pela secretaria no painel, não variável de ambiente.
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| GET | `/agenda` | AL | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=true`. Retorna itens com comunicado embutido. |
-| GET | `/agenda/proximos` | AL | Próximos 5 itens confirmados. Para o dashboard. |
+| GET | `/agenda` | AL | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=true`. Retorna itens com comunicado embutido, no envelope paginado da §4. Ver §5.8.2. |
+| GET | `/agenda/proximos` | AL | Próximos 5 itens confirmados cujo evento ainda não terminou. Para o dashboard. |
 | GET | `/agenda/exportar.ics` | AL | Feed iCalendar dos itens `CONFIRMADO`. |
-| POST | `/comunicados/:id/agenda` | AL | Marca na agenda. Só para `OPCIONAL`. Idempotente. |
+| POST | `/comunicados/:id/agenda` | AL | Marca na agenda. Só para `OPCIONAL` com evento; outro caso → `422 NIVEL_INCOMPATIVEL`. Idempotente. |
 | DELETE | `/comunicados/:id/agenda` | AL | Desmarca. **Retorna `422 DISPENSA_NAO_PERMITIDA` se o nível for `OBRIGATORIO`** — o cliente deve redirecionar para o fluxo de dispensa. |
-| POST | `/comunicados/:id/dispensa` | AL | `{ justificativa }` (mín. 10 caracteres). Status vira `DISPENSADO`. Notifica o autor. |
+| POST | `/comunicados/:id/dispensa` | AL | `{ justificativa }` (mín. 10 caracteres). Status vira `DISPENSADO`. Notifica o autor. Só para `OBRIGATORIO`; outro nível → `422 NIVEL_INCOMPATIVEL`. |
 | DELETE | `/comunicados/:id/dispensa` | AL | Cancela a dispensa; volta a `CONFIRMADO` e limpa a justificativa. |
 | POST | `/comunicados/:id/leitura` | AL | Marca `lidoEm`. Para o contador de "não lidos". |
 
@@ -734,6 +740,42 @@ esta rota precisa tem seis campos — `UID`, `DTSTAMP`, `DTSTART`, `DTEND`,
 terminadas em CRLF e escape de vírgula, ponto-e-vírgula e quebra de linha no
 `SUMMARY` e no `LOCATION`. Só entram itens `CONFIRMADO` com `inicioEvento` não
 nulo.
+
+#### 5.8.2 O que a §5.8 não dizia — decidido em 01/10/2026
+
+1. **Nível errado é `422 NIVEL_INCOMPATIVEL`** (§4.1): `POST /agenda` em
+   comunicado que não é `OPCIONAL` e `POST /dispensa` em comunicado que não é
+   `OBRIGATORIO`.
+2. **`OPCIONAL` sem evento não pode ser marcado.** A §2.1 vale ao pé da letra:
+   sem `inicioEvento` não há o que ocupar na agenda. Mesmo `NIVEL_INCOMPATIVEL`.
+3. **`visao` é dica do front.** O servidor valida o valor (`mes`, `semana`,
+   `lista`) e não muda a consulta por ele. Quem recorta é `de`/`ate`, por
+   **sobreposição com a janela do evento** (§2.1). A resposta é sempre o
+   envelope paginado da §4, ordenada por `inicioEvento` (`ordem=asc` por
+   padrão), e sem `incluirDispensados=true` só traz `CONFIRMADO`.
+4. **"Próximo", em `/agenda/proximos`, é evento que ainda não terminou**
+   (`fimEvento >= agora`). O que está em andamento fica na lista até acabar.
+5. **As cinco rotas de escrita exigem que o aluno possa abrir o comunicado** —
+   a mesma checagem de `GET /comunicados/:id`: publicado, em exibição e
+   direcionado à turma dele. Senão, `403 SEM_PERMISSAO`.
+6. **Os dois `DELETE` respondem `204` e são idempotentes**: desmarcar o que não
+   estava marcado e cancelar dispensa que não existe não são erro. Os três
+   `POST` respondem `200` com o item.
+7. **A justificativa é medida sem os espaços das pontas**, e é assim que é
+   gravada.
+8. **Vale a primeira leitura e a primeira marcação**: repetir `POST /leitura` ou
+   `POST /agenda` não muda `lidoEm` nem `marcadoEm`.
+9. **O `UID` do `.ics` é `<id do comunicado>@pidge`.** O id do `ItemAgenda`
+   muda quando o comunicado é despublicado e republicado; o do comunicado, não.
+10. **O item devolvido tem o mesmo formato em `GET /agenda` e em
+    `GET /usuarios/:id/agenda`**: `id`, `status`, `automatico`,
+    `justificativa`, `marcadoEm`, `dispensadoEm`, `lidoEm`, `criadoEm` e
+    `comunicado { id, titulo, nivel, inicioEvento, fimEvento, local }`. A visão
+    de auditoria traz também os registros de leitura; a do aluno, não.
+
+Os itens 1 a 4 foram decididos pelo dono do projeto; os itens 5 a 10 são
+leituras da implementação, registradas com o motivo em
+`docs/pendencias-tecnicas.md`, item 12.
 
 ### 5.9 Relatórios de engajamento — `/comunicados/:id/...`
 

@@ -49,8 +49,8 @@ Os comandos `npx prisma …` rodam **da raiz**, nunca de `apps/api` — o
 
 ```bash
 npm run build -w apps/api     # sem warning
-npm run test -w apps/api      # 242 unitários
-npm run test:e2e -w apps/api  # 153 e2e, exigem o Postgres no ar
+npm run test -w apps/api      # 292 unitários
+npm run test:e2e -w apps/api  # 202 e2e, exigem o Postgres no ar
 ```
 
 Os e2e rodam em série (`maxWorkers: 1`) porque compartilham o banco.
@@ -78,7 +78,7 @@ apps/api/
    ├─ cursos/
    ├─ anos-letivos/ # virada de ano
    ├─ comunicados/  # CRUD, publicação, state machine, segmentação
-   ├─ agenda/       # fan-out (rotas do aluno: tarefa 6)
+   ├─ agenda/       # fan-out, agenda do aluno, dispensas, export .ics
    ├─ comum/        # prisma, erros de domínio, paginação, relógio
    └─ conflitos/ autorizacoes/ notificacoes/ uploads/ auditoria/ dashboard/
                    # ainda cascas vazias
@@ -88,5 +88,7 @@ docs/
 ## Trabalhando em mais de uma pessoa
 
 `git pull` antes de começar, uma branch por tarefa
-(`tarefa-6-agenda-do-aluno`), e **atualize o `HANDOFF.md` ao terminar** — é por
+(`tarefa-6-agenda-do-aluno`), commits no padrão
+[Conventional Commits](https://www.conventionalcommits.org/pt-br/) (`feat:`,
+`fix:`, `test:`, `docs:`…), e **atualize o `HANDOFF.md` ao terminar** — é por
 ele que a próxima pessoa descobre onde você parou.
