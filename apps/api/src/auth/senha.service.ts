@@ -1,7 +1,8 @@
 import { randomInt } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-import * as argon2 from 'argon2';
+
+import { conferirHashDeSenha, gerarHashDeSenha } from './hash-de-senha';
 
 /**
  * Alfabeto sem os caracteres que se confundem quando a senha é lida em voz alta
@@ -20,7 +21,7 @@ const TAMANHO_DA_SENHA_PROVISORIA = 10;
 export class SenhaService {
   /** Hash de uma senha em claro. */
   async gerarHash(senha: string): Promise<string> {
-    return argon2.hash(senha);
+    return gerarHashDeSenha(senha);
   }
 
   /**
@@ -29,7 +30,7 @@ export class SenhaService {
    */
   async conferir(hash: string, senha: string): Promise<boolean> {
     try {
-      return await argon2.verify(hash, senha);
+      return await conferirHashDeSenha(hash, senha);
     } catch {
       return false;
     }

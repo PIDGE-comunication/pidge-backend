@@ -57,19 +57,22 @@ pidge/
 3. **Não instale dependência nova sem justificar** em uma linha. Prefira o que já vem no NestJS.
 4. **Não mexa em arquivo fora do escopo da tarefa.** Se notar um bug adjacente, aponte no fim da resposta em vez de corrigir por conta.
 5. **Um módulo por vez.** Só avance para o próximo item da ordem de implementação (seção 11 da especificação) quando eu pedir.
-6. **Teste antes de dizer que terminou.** Rode `npm run test` e `npm run build` e reporte a saída real, não a esperada.
+6. **Teste antes de dizer que terminou.** Rode `pnpm test` e `pnpm build` e reporte a saída real, não a esperada.
 
 ## Comandos
 
 ```bash
 docker compose up -d          # sobe o Postgres
-npm run dev -w apps/api       # API em :3333
-npm run dev -w apps/web       # Web em :3000
-npx prisma migrate dev        # cria migration
-npx prisma studio             # inspeciona o banco
-npm run test -w apps/api      # unit
-npm run test:e2e -w apps/api  # e2e
+pnpm install                  # workspace pnpm; não use npm
+pnpm dev                      # API em :3333
+pnpm exec prisma migrate dev  # cria migration
+pnpm exec prisma studio       # inspeciona o banco
+pnpm build                    # build da API
+pnpm test                     # unit
+pnpm test:e2e                 # e2e
 ```
+
+Tudo roda da raiz. Exige Node >= 24.7 (o hash de senha usa `crypto.argon2`).
 
 ## Como me responder
 

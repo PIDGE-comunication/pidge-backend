@@ -13,7 +13,8 @@ Este repositório é **só a API**. O frontend Next.js fica em repositório sepa
 | ORM | Prisma 6 (fixado no 6.x) |
 | Banco | PostgreSQL 16 |
 | Testes | Jest (unit) + Supertest (e2e) |
-| Node | >= 22 |
+| Node | >= 24.7 (o hash de senha usa `crypto.argon2`) |
+| Pacotes | pnpm 10 (`corepack enable` resolve) |
 
 ---
 
@@ -35,22 +36,24 @@ Nesta ordem, antes de escrever qualquer linha:
 
 ```bash
 cp .env.example .env          # preencha, principalmente JWT_SECRET
-npm install                   # na raiz: é npm workspaces
-docker compose up -d          # Postgres 16 na 5432
-npx prisma migrate deploy     # aplica as migrations
-npx prisma db seed            # popula (idempotente)
-npm run dev -w apps/api       # http://localhost:3333/api/v1
+pnpm install                    # na raiz: é workspace pnpm; já roda o prisma generate
+docker compose up -d            # Postgres 16 na 5432
+pnpm exec prisma migrate deploy # aplica as migrations
+pnpm exec prisma db seed        # popula (idempotente)
+pnpm dev                        # http://localhost:3333/api/v1
 ```
 
-Os comandos `npx prisma …` rodam **da raiz**, nunca de `apps/api` — o
-`package.json` da raiz é quem aponta o schema e o seed.
+Tudo roda **da raiz**, nunca de `apps/api` — o `package.json` da raiz é quem
+aponta o schema e o seed, e os scripts dele delegam para a API. O repositório é
+**só pnpm**: não rode `npm install`, ele recria um `package-lock.json` que não
+deve voltar.
 
 ## Verificar
 
 ```bash
-npm run build -w apps/api     # sem warning
-npm run test -w apps/api      # 242 unitários
-npm run test:e2e -w apps/api  # 153 e2e, exigem o Postgres no ar
+pnpm build                    # sem warning
+pnpm test                     # 250 unitários
+pnpm test:e2e                 # 153 e2e, exigem o Postgres no ar
 ```
 
 Os e2e rodam em série (`maxWorkers: 1`) porque compartilham o banco.

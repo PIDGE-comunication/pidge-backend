@@ -3,8 +3,17 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-09-21 · branch `main`, com as tarefas 1 a 5
+**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 5
 commitadas e no GitHub · próximo passo: **tarefa 6, agenda do aluno**
+
+> ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
+> O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
+> `package-lock.json` e o lockfile de `apps/api` foram removidos) e exige
+> **Node >= 24.7**. O pacote `argon2` saiu: o hash de senha é feito pelo
+> `node:crypto`, porque o Smart App Control do Windows 11 bloqueava o binário
+> nativo. Nada muda no banco nem nas senhas existentes. Para atualizar: apague
+> `node_modules` (raiz e `apps/api`) e rode `pnpm install`. O porquê e o que
+> ficou a vigiar estão em `docs/pendencias-tecnicas.md`, item 12.
 
 ---
 
@@ -31,25 +40,26 @@ commitadas e no GitHub · próximo passo: **tarefa 6, agenda do aluno**
 
 ```bash
 cp .env.example .env          # e preencha, principalmente JWT_SECRET
-npm install                   # na raiz, é npm workspaces
+pnpm install                  # na raiz, é workspace pnpm; já roda o prisma generate
 docker compose up -d          # Postgres 16 na 5432
-npx prisma migrate dev        # aplica as migrations
-npx prisma db seed            # popula (idempotente, pode rodar duas vezes)
-npm run dev -w apps/api       # API em http://localhost:3333/api/v1
+pnpm exec prisma migrate dev  # aplica as migrations
+pnpm exec prisma db seed      # popula (idempotente, pode rodar duas vezes)
+pnpm dev                      # API em http://localhost:3333/api/v1
 ```
 
-Todos os comandos `npx prisma …` rodam **da raiz**, não de `apps/api` — o
-`package.json` da raiz aponta o schema e o seed.
+Tudo roda **da raiz**, não de `apps/api` — o `package.json` da raiz aponta o
+schema e o seed, e os scripts dele delegam para a API. Precisa de **Node >= 24.7**
+e **pnpm 10**; não rode `npm install`.
 
 ### Verificação
 
 ```bash
-npm run build -w apps/api     # deve passar sem warning
-npm run test -w apps/api      # 242 unitários
-npm run test:e2e -w apps/api  # 153 e2e, exigem Postgres no ar
+pnpm build                    # deve passar sem warning
+pnpm test                     # 250 unitários
+pnpm test:e2e                 # 153 e2e, exigem Postgres no ar
 ```
 
-Os três passaram em 2026-09-21, nestes números exatos. Se você clonou e algum
+Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
 falha antes de você escrever qualquer linha, o problema é de ambiente (Postgres
 fora do ar, `.env` incompleto, migrations não aplicadas) — não de código.
 
@@ -305,6 +315,12 @@ Coisas que já morderam. Leia antes de mexer nas áreas correspondentes.
    aqui: a falha exige o argumento `buf` em `uuid` v3/v5/v6, e o exceljs só chama
    `v4()` sem argumentos, num caminho de escrita que nunca executamos. Tentativa
    de `overrides` no npm não pegou.
+8. **Binário nativo sem assinatura não carrega no Windows 11 com Smart App
+   Control.** Foi o que tirou o pacote `argon2` do projeto: o erro é
+   `ERR_DLOPEN_FAILED`, "uma política de Controle de Aplicativo bloqueou este
+   arquivo". Antes de propor dependência com `.node` (bcrypt, sharp, sqlite…),
+   procure alternativa no próprio Node. Hash de senha passa **sempre** por
+   `src/auth/hash-de-senha.ts` — inclusive em seed e teste.
 
 ---
 
@@ -317,7 +333,7 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 - **Não altere o schema Prisma sem avisar.**
 - **Não instale dependência nova sem justificar** em uma linha.
 - **Um módulo por vez**, na ordem da §11.
-- **Teste antes de dizer que terminou.** Rode `npm run test` e `npm run build` e
+- **Teste antes de dizer que terminou.** Rode `pnpm test` e `pnpm build` e
   reporte a saída real, não a esperada.
 - **Vocabulário de domínio em português** (`Comunicado`, `SegmentoAlvo`,
   `ItemAgenda`, `nivel`, `turno`, `serie`), **termos de framework em inglês**

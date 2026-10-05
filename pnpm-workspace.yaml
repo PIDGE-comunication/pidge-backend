@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+
+# O pnpm 10 não roda script de instalação de dependência sem liberação explícita.
+# Estes são os do Prisma: baixam os engines e geram o client.
+onlyBuiltDependencies:
+  - '@prisma/client'
+  - '@prisma/engines'
+  - prisma

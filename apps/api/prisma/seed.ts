@@ -4,7 +4,7 @@
  * Idempotente: toda escrita é `upsert` por chave natural (e-mail, sigla) ou por
  * id fixo, no caso dos comunicados. Rodar duas vezes não duplica nada.
  *
- *   npx prisma db seed        (a partir da raiz do repositório)
+ *   pnpm exec prisma db seed  (a partir da raiz do repositório)
  */
 import {
   NivelObrig,
@@ -14,7 +14,8 @@ import {
   StatusComunicado,
   Turno,
 } from '@prisma/client';
-import * as argon2 from 'argon2';
+
+import { gerarHashDeSenha } from '../src/auth/hash-de-senha';
 
 const prisma = new PrismaClient();
 
@@ -245,7 +246,7 @@ async function semearCursos(): Promise<Map<string, string>> {
 }
 
 async function semearGestores(): Promise<Map<string, string>> {
-  const senhaHash = await argon2.hash(SENHA_GESTORES);
+  const senhaHash = await gerarHashDeSenha(SENHA_GESTORES);
   const porEmail = new Map<string, string>();
 
   for (const gestor of GESTORES) {
@@ -269,7 +270,7 @@ async function semearGestores(): Promise<Map<string, string>> {
 async function semearAlunos(cursos: Map<string, string>): Promise<number> {
   // Um único hash reaproveitado: todos os alunos compartilham a senha padrão e
   // o seed fica rápido e estável entre execuções.
-  const senhaHash = await argon2.hash(SENHA_ALUNOS);
+  const senhaHash = await gerarHashDeSenha(SENHA_ALUNOS);
   const siglas = CURSOS.map((curso) => curso.sigla);
 
   for (let indice = 0; indice < TOTAL_DE_ALUNOS; indice += 1) {

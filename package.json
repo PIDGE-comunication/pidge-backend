@@ -3,17 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "description": "Pidge — Plataforma Integrada de Divulgação e Gestão Escolar (API)",
-  "workspaces": [
-    "apps/*"
-  ],
+  "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=24.7.0"
   },
   "scripts": {
-    "dev": "npm run dev -w apps/api",
-    "build": "npm run build -w apps/api",
-    "test": "npm run test -w apps/api",
-    "test:e2e": "npm run test:e2e -w apps/api"
+    "postinstall": "prisma generate",
+    "dev": "pnpm --filter @pidge/api dev",
+    "build": "pnpm --filter @pidge/api build",
+    "test": "pnpm --filter @pidge/api test",
+    "test:e2e": "pnpm --filter @pidge/api test:e2e"
   },
   "prisma": {
     "schema": "apps/api/prisma/schema.prisma",

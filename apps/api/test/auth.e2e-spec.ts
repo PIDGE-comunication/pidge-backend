@@ -1,13 +1,13 @@
 ﻿import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Papel } from '@prisma/client';
-import * as argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
 import { AppModule } from '../src/app.module';
 import { NOME_DO_COOKIE_DE_REFRESH } from '../src/auth/cookie-de-refresh';
+import { gerarHashDeSenha } from '../src/auth/hash-de-senha';
 import { PrismaService } from '../src/comum/prisma/prisma.service';
 import { TokenService } from '../src/auth/token.service';
 
@@ -61,7 +61,7 @@ describe('Auth (e2e)', () => {
 
     await limpar();
 
-    const senhaHash = await argon2.hash(SENHA);
+    const senhaHash = await gerarHashDeSenha(SENHA);
     await prisma.usuario.createMany({
       data: [
         {

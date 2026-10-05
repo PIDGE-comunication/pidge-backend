@@ -367,3 +367,49 @@ regra virou a **§5.8.1 da especificação**; aqui fica só o porquê.
    **Consequência para a tarefa 9:** o contador de não lidos do dashboard
    (§5.11) conta `ItemAgenda` com `lidoEm IS NULL`, e não só os que estão na
    agenda — senão informativo nunca entra na conta.
+
+---
+
+## 12. Hash de senha pelo `node:crypto` e migração para pnpm — **resolvido, com dois pontos a vigiar**
+
+Feito em 05/10/2026. Vale para quem já tinha o repositório clonado: **apague
+`node_modules` e rode `pnpm install` de novo**.
+
+1. **O pacote `argon2` saiu; o hash é feito pelo `node:crypto`.** O Smart App
+   Control do Windows 11 bloqueia o `.node` do pacote, que não é assinado
+   (`ERR_DLOPEN_FAILED`), e sem ele não havia seed nem login na máquina de
+   desenvolvimento. Desligar o Smart App Control não tem volta sem reinstalar o
+   Windows, então a saída foi tirar a dependência. O algoritmo e os parâmetros
+   são os mesmos (argon2id, m=65536, t=3, p=4) e o formato gravado continua
+   sendo o PHC `$argon2id$v=19$…` — hash gerado pelo pacote antigo continua
+   conferindo, e `hash-de-senha.spec.ts` prova isso com o vetor da implementação
+   de referência. Tudo mora em `src/auth/hash-de-senha.ts`; o `SenhaService`, o
+   seed e os e2e usam as mesmas duas funções.
+
+   **A vigiar:**
+   - **Node mínimo passou a ser 24.7** (`engines` nos dois `package.json`).
+     `crypto.argon2` não existe antes disso. O ambiente de produção ainda não
+     foi escolhido — quando for, precisa atender.
+   - **A API `crypto.argon2` é nova (entrou no Node 24.7) e ainda não consta
+     como estável na documentação do Node.** Não emite aviso em execução. Se a
+     assinatura mudar numa versão futura, o ajuste é em `derivar()`, um lugar
+     só.
+
+2. **O repositório é pnpm, e só pnpm.** Havia `package-lock.json` (npm) e dois
+   `pnpm-lock.yaml` (raiz e `apps/api`) versionados ao mesmo tempo. Ficou um
+   único `pnpm-lock.yaml` na raiz, gerado com `pnpm import` a partir do
+   `package-lock.json` — as versões são as mesmas que já passavam nos testes. O
+   workspace é declarado em `pnpm-workspace.yaml`, que também libera os scripts
+   de instalação do Prisma (o pnpm 10 bloqueia por padrão). O `postinstall` da
+   raiz roda `prisma generate`, porque num workspace pnpm o client não é gerado
+   sozinho.
+
+   **A vigiar:** outros binários nativos sem assinatura continuam na árvore
+   (`query_engine-windows.dll.node` do Prisma, `watcher.node`,
+   `resolver.win32-x64-msvc.node`). Hoje todos carregam sob o Smart App Control
+   — build, testes, seed e `pnpm dev` rodaram. Se um deles for bloqueado depois
+   de uma atualização, o sintoma é o mesmo `ERR_DLOPEN_FAILED`.
+
+Sem relação com o item, mas apareceu no caminho: o Prisma avisa que a chave
+`prisma` do `package.json` some no Prisma 7 e pede um `prisma.config.ts`. Não
+afeta o 6.x, que é onde o projeto está fixado.

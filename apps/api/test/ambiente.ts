@@ -1,12 +1,12 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Papel } from '@prisma/client';
-import * as argon2 from 'argon2';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
 import { AppModule } from '../src/app.module';
+import { gerarHashDeSenha } from '../src/auth/hash-de-senha';
 import { PrismaService } from '../src/comum/prisma/prisma.service';
 
 export const SENHA_DE_TESTE = 'SenhaDeTeste@2026';
@@ -62,7 +62,7 @@ export async function criarUsuario(
       nome: `Usuário ${papel}`,
       email,
       matricula: matricula ?? null,
-      senhaHash: await argon2.hash(SENHA_DE_TESTE),
+      senhaHash: await gerarHashDeSenha(SENHA_DE_TESTE),
       papel,
       precisaTrocarSenha: false,
     },
