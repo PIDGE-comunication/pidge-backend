@@ -21,6 +21,7 @@ import {
   JustificativaObrigatoria,
   MatriculaEmUso,
   NaoEAutor,
+  NivelIncompativel,
   PlanilhaInvalida,
   SegmentoVazio,
   SemPermissao,
@@ -61,6 +62,9 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   ['ANO_LETIVO_NAO_CONFIGURADO', AnoLetivoNaoConfigurado],
   ['PLANILHA_INVALIDA', PlanilhaInvalida],
   ['ANEXO_INVALIDO', AnexoInvalido],
+
+  // Incorporado à tabela em 05/10/2026.
+  ['NIVEL_INCOMPATIVEL', NivelIncompativel],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

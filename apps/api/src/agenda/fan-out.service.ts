@@ -83,6 +83,11 @@ export class FanOutService {
       skipDuplicates: true,
     });
 
+    await this.assumirItensDoAluno(
+      { comunicadoId: comunicado.id, alunoId: { in: publicoAlvo } },
+      tx,
+    );
+
     // Quem saiu do público-alvo por uma reedição da segmentação perde o item.
     const { count: removidos } = await tx.itemAgenda.deleteMany({
       where: {
@@ -228,6 +233,31 @@ export class FanOutService {
       skipDuplicates: true,
     });
 
+    await this.assumirItensDoAluno(
+      { alunoId, comunicadoId: { in: comunicadosIds } },
+      tx,
+    );
+
     return count;
+  }
+
+  /**
+   * Transforma em automático o item que o aluno já tinha num comunicado que é
+   * obrigatório para ele.
+   *
+   * O `skipDuplicates` pula quem já tem linha, e desde a tarefa 6 a linha pode
+   * ser do próprio aluno: registro de leitura ou marcação de quando o
+   * comunicado ainda era `OPCIONAL` (§5.8.1). Sem isto, ele ficaria com um
+   * obrigatório fora da agenda, ou com um que poderia desmarcar sem dispensa.
+   * `lidoEm` e `marcadoEm` ficam como estão.
+   */
+  private async assumirItensDoAluno(
+    where: Prisma.ItemAgendaWhereInput,
+    tx: ClienteDeEscrita,
+  ): Promise<void> {
+    await tx.itemAgenda.updateMany({
+      where: { ...where, automatico: false },
+      data: { automatico: true },
+    });
   }
 }

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 
-import { ComunicadoPolicyService } from './comunicado-policy.service';
 import { ComunicadoStateService } from './comunicado-state.service';
 import { ComunicadosController } from './comunicados.controller';
 import { ComunicadosService } from './comunicados.service';
@@ -18,11 +17,8 @@ import { AnosLetivosModule } from '../anos-letivos/anos-letivos.module';
     AgendaModule,
   ],
   controllers: [ComunicadosController, SegmentosController],
-  providers: [
-    ComunicadosService,
-    ComunicadoStateService,
-    ComunicadoPolicyService,
-  ],
+  // `ComunicadoPolicyService` vem do `SegmentacaoModule`.
+  providers: [ComunicadosService, ComunicadoStateService],
   // A segmentação é reexportada para a detecção de conflito (tarefa 7).
   exports: [SegmentacaoModule, ComunicadoStateService],
 })

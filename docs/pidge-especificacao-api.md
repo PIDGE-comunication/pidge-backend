@@ -536,12 +536,17 @@ model RedefinicaoDeSenha {
 | `ANO_LETIVO_NAO_CONFIGURADO` | 409 | Nenhum ano letivo marcado como corrente |
 | `PLANILHA_INVALIDA` | 422 | Arquivo de importação ilegível ou em formato não aceito |
 | `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado |
+| `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
 não tinha como responder "curso com alunos vinculados", "e-mail já cadastrado"
 nem "id não existe" com os códigos originais. `POST /anos-letivos` com janela
 invertida e as cinco validações da §5.4.1 continuam reusando `JANELA_INVALIDA` e
 `SEGMENTO_VAZIO` — só se cria código novo quando a tabela realmente não cobre.
+
+`NIVEL_INCOMPATIVEL` entrou em 05/10/2026, com as rotas da §5.8: a tabela não
+tinha como responder "este comunicado não é do nível que esta rota aceita", e
+reusar `DISPENSA_NAO_PERMITIDA` impediria o front de distinguir os casos.
 
 ---
 
@@ -734,6 +739,34 @@ esta rota precisa tem seis campos — `UID`, `DTSTAMP`, `DTSTART`, `DTEND`,
 terminadas em CRLF e escape de vírgula, ponto-e-vírgula e quebra de linha no
 `SUMMARY` e no `LOCATION`. Só entram itens `CONFIRMADO` com `inicioEvento` não
 nulo.
+
+#### 5.8.2 O que a tabela da §5.8 não dizia
+
+Decidido em 05/10/2026, ao implementar as rotas.
+
+- **`GET /agenda` recorta por `de`/`ate`, e `visao` não muda a resposta.**
+  `de`/`ate` casam com itens cujo **evento** cruza o intervalo; sem os dois, vem
+  a agenda inteira. `visao` é validado (`mes`, `semana` ou `lista`) por ser
+  contrato da rota, mas montar o calendário é do front. A resposta é uma lista
+  simples, ordenada pelo início do evento, **sem paginação**.
+  `incluirDispensados` é `false` por padrão.
+- **Marcar na agenda exige `OPCIONAL` com evento.** Qualquer outro nível — e
+  `OPCIONAL` sem `inicioEvento`, pela §2.1 — responde `422 NIVEL_INCOMPATIVEL`.
+  Dispensar o que não é `OBRIGATORIO` responde o mesmo código.
+- **Dispensar o que já está `DISPENSADO` troca a justificativa** e mantém o
+  `dispensadoEm` da primeira dispensa.
+- **O aluno só age sobre o que consegue abrir.** As cinco rotas sob
+  `/comunicados/:id` aplicam a regra de leitura de `GET /comunicados/:id`:
+  publicado, dentro da janela de exibição e direcionado à turma dele. Fora
+  disso, `403 SEM_PERMISSAO`.
+- **Os dois `DELETE` são idempotentes** e respondem `204`: desmarcar o que não
+  estava marcado, ou cancelar dispensa que não existe, não é erro.
+- **Vale a primeira leitura.** `POST /comunicados/:id/leitura` chamado de novo
+  não move `lidoEm`.
+- **A justificativa é aparada antes de contar** os 10 caracteres; só espaços
+  responde `422 JUSTIFICATIVA_OBRIGATORIA`.
+- **`GET /agenda/proximos` conta o evento que ainda não terminou**: o que está
+  em andamento continua na lista até `fimEvento`.
 
 ### 5.9 Relatórios de engajamento — `/comunicados/:id/...`
 

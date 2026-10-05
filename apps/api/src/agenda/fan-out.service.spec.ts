@@ -23,7 +23,11 @@ const COMUNICADO = 'uuid-comunicado';
  * cláusula, então o que interessa testar é a cláusula que ele monta.
  */
 function clienteFalso(): {
-  itemAgenda: { createMany: jest.Mock; deleteMany: jest.Mock };
+  itemAgenda: {
+    createMany: jest.Mock;
+    deleteMany: jest.Mock;
+    updateMany: jest.Mock;
+  };
   comunicado: { findMany: jest.Mock };
   perfilAluno: { findUnique: jest.Mock };
 } {
@@ -31,6 +35,7 @@ function clienteFalso(): {
     itemAgenda: {
       createMany: jest.fn().mockResolvedValue({ count: 0 }),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     comunicado: { findMany: jest.fn().mockResolvedValue([]) },
     perfilAluno: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -84,6 +89,26 @@ describe('FanOutService.sincronizar', () => {
     });
   });
 
+  it('assume como automático o item que o aluno do público já tinha (§5.8.1)', async () => {
+    const tx = clienteFalso();
+
+    await servico().sincronizar(
+      { id: COMUNICADO, nivel: NivelObrig.OBRIGATORIO },
+      ['a', 'b'],
+      comoTx(tx),
+    );
+
+    // Leitura ou marcação de quando o comunicado ainda não era obrigatório.
+    expect(tx.itemAgenda.updateMany).toHaveBeenCalledWith({
+      where: {
+        comunicadoId: COMUNICADO,
+        alunoId: { in: ['a', 'b'] },
+        automatico: false,
+      },
+      data: { automatico: true },
+    });
+  });
+
   it('tira da agenda quem saiu do público-alvo, sem tocar no que o aluno marcou', async () => {
     const tx = clienteFalso();
 
@@ -115,6 +140,7 @@ describe('FanOutService.sincronizar', () => {
 
       expect(resultado).toEqual({ criados: 0, removidos: 3 });
       expect(tx.itemAgenda.createMany).not.toHaveBeenCalled();
+      expect(tx.itemAgenda.updateMany).not.toHaveBeenCalled();
       expect(tx.itemAgenda.deleteMany).toHaveBeenCalledWith({
         where: { comunicadoId: COMUNICADO, automatico: true },
       });
@@ -241,6 +267,14 @@ describe('FanOutService.replicarObrigatoriosVigentes', () => {
         },
       ],
       skipDuplicates: true,
+    });
+    expect(tx.itemAgenda.updateMany).toHaveBeenCalledWith({
+      where: {
+        alunoId: ALUNO,
+        comunicadoId: { in: [COMUNICADO] },
+        automatico: false,
+      },
+      data: { automatico: true },
     });
   });
 });

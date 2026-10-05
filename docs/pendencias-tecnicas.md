@@ -413,3 +413,58 @@ Feito em 05/10/2026. Vale para quem já tinha o repositório clonado: **apague
 Sem relação com o item, mas apareceu no caminho: o Prisma avisa que a chave
 `prisma` do `package.json` some no Prisma 7 e pede um `prisma.config.ts`. Não
 afeta o 6.x, que é onde o projeto está fixado.
+
+---
+
+## 13. Tarefa 6 (agenda): o que ficou devendo e o que foi decidido na hora
+
+Feita em 05/10/2026. As três decisões de regra tomadas com o dono do projeto
+(`visao`, `NIVEL_INCOMPATIVEL` e re-dispensa) estão na **§5.8.2 da
+especificação**; aqui fica o que não é regra.
+
+1. **A dispensa não notifica o autor nem grava `LogAuditoria`.** A §6.4 pede
+   os dois. Os módulos `notificacoes` e `auditoria` são da tarefa 9 e hoje
+   estão vazios — é a mesma dívida do `LogAuditoria` da publicação (item 10).
+   **Quando entra:** tarefa 9. O ponto de gancho é `AgendaService.dispensar`;
+   se a re-dispensa (troca de justificativa) notifica de novo é decisão a tomar
+   lá.
+
+2. **O fan-out passou a assumir a linha que o aluno já tinha.** Até a tarefa 6
+   nada escrevia `automatico: false`, então o `skipDuplicates` do `createMany`
+   só pulava item do próprio fan-out. Com `POST /leitura` e `POST /agenda`, um
+   comunicado `OPCIONAL` ou `INFORMATIVO` que o aluno leu ou marcou e depois
+   **virou `OBRIGATORIO`** era pulado: o aluno ficava com um obrigatório fora
+   da agenda, ou com um que podia desmarcar sem dispensa. `FanOutService` agora
+   promove essas linhas a `automatico: true` logo depois do `createMany`,
+   preservando `lidoEm` e `marcadoEm`.
+
+   **Efeito colateral aceito:** no caminho inverso (`OBRIGATORIO` →
+   `OPCIONAL`/`INFORMATIVO`), o fan-out apaga os itens automáticos, como já
+   fazia — e com eles vai o `lidoEm` de quem tinha lido. O aluno volta a
+   constar como não leitor daquele comunicado.
+
+3. **`ComunicadoPolicyService` mudou para o `SegmentacaoModule`.** As rotas do
+   aluno precisam de `garantirPodeVer`, e `comunicados` já importa `agenda` por
+   causa do fan-out. É o mesmo ciclo que fez o módulo de segmentação nascer.
+
+4. **Aluno do público sem o item do fan-out.** Não devia acontecer, mas
+   acontece com conta reativada depois da publicação: `filtroDeMatriculas`
+   ignora conta inativa e não há gancho na reativação. `POST /dispensa` e
+   `POST /leitura` criam o item como `automatico: true` nesse caso, em vez de
+   falhar. **Em aberto:** `PATCH /usuarios/:id/status` reativando um aluno
+   deveria chamar `replicarObrigatoriosVigentes`, como o cadastro faz. Não foi
+   mexido porque é do módulo de usuários.
+
+5. **`GET /agenda/proximos` e o `.ics` não olham o status do comunicado.** A
+   §5.4 manda `arquivar` manter o histórico da agenda, então um evento futuro
+   de comunicado arquivado continua aparecendo como próximo — e o aluno não
+   consegue abri-lo, porque `GET /comunicados/:id` só mostra `PUBLICADO`.
+   Seguiu-se a letra da especificação. **Precisa de decisão:** arquivar um
+   comunicado com evento futuro cancela o evento para o aluno?
+
+6. **O contador de não lidos da tarefa 9 não pode contar só `ItemAgenda`.** O
+   item 11 diz que ele conta `ItemAgenda` com `lidoEm IS NULL`. Mas comunicado
+   `INFORMATIVO` ou `OPCIONAL` que o aluno nunca abriu **não tem linha
+   nenhuma** — ela só nasce na leitura. O contador precisa partir dos
+   comunicados que alcançam o aluno (`segmentosQueAlcancam`) e subtrair os que
+   têm `lidoEm`.

@@ -3,8 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 5
-commitadas e no GitHub · próximo passo: **tarefa 6, agenda do aluno**
+**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 6
+commitadas · próximo passo: **tarefa 6b, uploads**
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -55,8 +55,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 250 unitários
-pnpm test:e2e                 # 153 e2e, exigem Postgres no ar
+pnpm test                     # 290 unitários
+pnpm test:e2e                 # 194 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
@@ -96,7 +96,7 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] **3.5. Ano letivo, virada de ano e fila de credenciais** *(não está na §11; nasceu das decisões da §10)*
 - [x] **4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`**
 - [x] **5. Publicação + fan-out de agenda** *(sem conflito ainda)*
-- [ ] **6. `agenda` do aluno + dispensas**
+- [x] **6. `agenda` do aluno + dispensas**
 - [ ] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [ ] **8. `autorizacoes` do grêmio**
 - [ ] **9. `notificacoes` + `auditoria` + `dashboard`**
@@ -168,19 +168,28 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [ ] `POST /comunicados/verificar-conflitos` — tarefa 7
 - [ ] `GET /comunicados/:id/conflitos` — tarefa 7
 
+### `/agenda` (§5.8) — completo, tudo restrito a `ALUNO`
+
+- [x] `GET /agenda` — `de`/`ate` recortam pelo evento; `visao` é só validado
+- [x] `GET /agenda/proximos`
+- [x] `GET /agenda/exportar.ics`
+- [x] `POST /comunicados/:id/agenda` — só `OPCIONAL` com evento
+- [x] `DELETE /comunicados/:id/agenda`
+- [x] `POST /comunicados/:id/dispensa` — sem notificação nem log ainda (tarefa 9)
+- [x] `DELETE /comunicados/:id/dispensa`
+- [x] `POST /comunicados/:id/leitura`
+
 ### Ainda não iniciados
 
-- [ ] `/uploads` (§5.5)
+- [ ] `/uploads` (§5.5) — tarefa 6b
 - [ ] `/autorizacoes` (§5.6) — tarefa 8
 - [ ] `/conflitos` (§5.7) — tarefa 7
-- [ ] `/agenda` (§5.8) — tarefa 6
 - [ ] `/comunicados/:id/participantes` e `/metricas` (§5.9) — tarefa 10
 - [ ] `/notificacoes` (§5.10) — tarefa 9
 - [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
 
 Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
-`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`, `uploads`. O `agenda`
-tem só o `FanOutService`; as rotas de `/agenda` são da tarefa 6.
+`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`, `uploads`.
 
 ---
 
@@ -231,8 +240,9 @@ ele antes.
       campos de `VEVENT`. Os detalhes que o formato cobra — CRLF, UTC, escape,
       `UID` estável — estão em `docs/pendencias-tecnicas.md`, item 11.
 - [x] **Fan-out de agenda em escrita, nunca on-read.** É o que a §2.4 manda. A
-      sincronização é idempotente e só mexe em item `automatico: true`: o que o
-      aluno marcar por conta própria (tarefa 6) é dele. `despublicar` e `DELETE`
+      sincronização é idempotente e só apaga item `automatico: true`: o que o
+      aluno marcar por conta própria é dele. A única escrita em linha do aluno
+      é promovê-la a automática quando o comunicado é obrigatório para ele. `despublicar` e `DELETE`
       limpam a agenda inteira; `arquivar` mantém, porque a §5.4 pede histórico.
 - [x] **A agenda acompanha a transferência de turma.** `PATCH /usuarios/:id` que
       mude curso, série ou turno refaz os obrigatórios daquele ano letivo.
@@ -240,12 +250,26 @@ ele antes.
       `CODIGOS_ADICIONAIS` nem `erros-adicionais.ts`: é uma constante só e um
       arquivo só. Código novo entra na §4.1 **e** em `CODIGOS_DE_ERRO`, nessa
       ordem — o teste quebra se faltar a classe.
+- [x] **`NIVEL_INCOMPATIVEL` (422) é o 13º código extra da tabela 4.1.**
+      Decidido em 05/10/2026: responde a marcar na agenda o que não é `OPCIONAL`
+      (ou é `OPCIONAL` sem evento, §2.1) e a dispensar o que não é
+      `OBRIGATORIO`. Não se reusou `DISPENSA_NAO_PERMITIDA` para o front poder
+      distinguir os casos pelo código.
+- [x] **Em `GET /agenda`, o recorte é `de`/`ate`; `visao` não muda a resposta.**
+      Decidido em 05/10/2026. `de`/`ate` casam com itens cujo **evento** cruza o
+      intervalo; sem os dois, vem a agenda inteira. A resposta é uma lista
+      simples ordenada pelo início do evento, **sem paginação**. Montar mês,
+      semana ou lista é do front.
+- [x] **Dispensar o que já está dispensado troca a justificativa** e mantém o
+      `dispensadoEm` da primeira dispensa. Decidido em 05/10/2026.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
       `comunicados` precisa do fan-out para publicar e `agenda` precisa da
       segmentação para achar o público-alvo — sem separar, os dois módulos
-      ficariam em ciclo.
+      ficariam em ciclo. Na tarefa 6 o `ComunicadoPolicyService` foi para o
+      mesmo módulo, pelo mesmo motivo: as rotas do aluno precisam de
+      `garantirPodeVer`.
 - [x] **Política de senha:** mínimo de 8 caracteres, sem outra exigência.
 - [x] **`/auth/eu`, `/auth/logout` e `/auth/trocar-senha`** são liberadas para
       quem está com senha provisória. A leitura literal da tabela 4.1 prenderia o
@@ -269,6 +293,9 @@ que resta, em ordem de urgência:
 - [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
       nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
       existir, varrer as escritas já feitas e acrescentar o log.
+- [ ] **A dispensa (§6.4) deve o mesmo `LogAuditoria` e a notificação
+      `DISPENSA_REGISTRADA` ao autor**, também para a tarefa 9. Ver
+      `docs/pendencias-tecnicas.md`, item 13.
 
 O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
 indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
@@ -350,42 +377,22 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 6: `agenda` do aluno + dispensas (§5.8 e §6.4).**
+**Tarefa 6b: `uploads` (§5.5).** Antes de escrever, decidir com o dono do
+projeto onde o arquivo é gravado, o tamanho máximo e os tipos aceitos (seção 6).
+`Anexo.comunicadoId` já é nulável e `ComunicadosService.validarAnexos` já recusa
+anexo inexistente ou preso a outro comunicado — o upload só precisa criar o
+`Anexo` órfão que essas duas peças esperam.
 
-As oito rotas, todas de `ALUNO`:
+Depois vem a **tarefa 7 (conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 —
+o `POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não
+há o que confirmar. O seed já traz dois comunicados propositalmente sobrepostos
+como fixture dessa tarefa.
 
-| Rota | O que faz | Erro previsto |
-|---|---|---|
-| `GET /agenda` | `?de=&ate=&visao=mes\|semana\|lista&incluirDispensados=` | — |
-| `GET /agenda/proximos` | próximos 5 `CONFIRMADO`, para o dashboard | — |
-| `GET /agenda/exportar.ics` | feed iCalendar dos `CONFIRMADO`, montado à mão | — |
-| `POST /comunicados/:id/agenda` | marca `OPCIONAL` (preenche `marcadoEm`), idempotente | — |
-| `DELETE /comunicados/:id/agenda` | desmarca (zera `marcadoEm`, preserva a linha) | `422 DISPENSA_NAO_PERMITIDA` se `OBRIGATORIO` |
-| `POST /comunicados/:id/dispensa` | `{ justificativa }`, mín. 10 caracteres | `422 JUSTIFICATIVA_OBRIGATORIA` |
-| `DELETE /comunicados/:id/dispensa` | cancela a dispensa, volta a `CONFIRMADO` | — |
-| `POST /comunicados/:id/leitura` | grava `lidoEm`, criando o item se não houver | — |
+### O que a tarefa 6 deixou pronto
 
-Nenhuma delas está travada: os dois buracos da §5.8 foram decididos em
-21/09/2026 e viraram a **§5.8.1** da especificação. A migration de `marcadoEm`
-já está aplicada — a coluna existe e nenhum código a usa ainda.
-
-As peças que já existem e **devem ser reusadas, não reescritas**:
-
-- `FanOutService` (`src/agenda/fan-out.service.ts`) — materializa `ItemAgenda` na
-  publicação, limpa em `despublicar`/`DELETE` e replica os obrigatórios vigentes
-  para aluno matriculado depois (§2.4). A tarefa 6 **não** mexe em item
-  `automatico: true` a não ser pela dispensa.
-- `SegmentacaoService.segmentosQueAlcancam()` — "que comunicados alcançam este
-  aluno", que é o recorte da agenda e do mural. Ver armadilha nº 1.
-- `ComunicadoPolicyService.garantirPodeVer()` — a regra de "o aluno pode abrir
-  este comunicado" já está escrita e testada. Marcar na agenda exige a mesma
-  checagem.
-- `UsuariosService.agendaDe()` — a visão de auditoria do SA (§5.2). A
-  serialização da tarefa 6 deve convergir com ela, não divergir.
-- `CODIGOS_DE_ERRO` já tem `DISPENSA_NAO_PERMITIDA` e
-  `JUSTIFICATIVA_OBRIGATORIA` com as classes correspondentes.
-
-**A distinção que organiza o módulo inteiro** (§5.8.1), em três linhas:
+As oito rotas da §5.8 estão em `src/agenda/`: `AgendaController` (`/agenda`),
+`AgendaDoComunicadoController` (`/comunicados/:id/agenda|dispensa|leitura`) e
+`AgendaService`. O que vale saber antes de mexer ali:
 
 | `automatico` | `marcadoEm` | O que é | Na agenda? |
 |:--:|:--:|---|:--:|
@@ -393,13 +400,18 @@ As peças que já existem e **devem ser reusadas, não reescritas**:
 | `false` | preenchido | o aluno marcou um `OPCIONAL` | **sim** |
 | `false` | `null` | só registro de leitura | **não** |
 
-Item `automatico: true` o aluno só pode **dispensar**, nunca apagar — e a
-dispensa não remove nada, só muda o status para `DISPENSADO`. Item marcado por
-ele, o fan-out nunca toca. Trocar os dois é o jeito mais fácil de quebrar este
-módulo.
-
-Depois dela vem a **tarefa 6b (uploads, §5.5)** e então a **tarefa 7
-(conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 — o
-`POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não há
-o que confirmar. O seed já traz dois comunicados propositalmente sobrepostos
-como fixture dessa tarefa.
+- **Nenhuma rota do aluno apaga `ItemAgenda`.** Desmarcar zera `marcadoEm`,
+  cancelar dispensa volta o status — a linha fica, porque é nela que `lidoEm`
+  mora. Quem apaga é só o `FanOutService`.
+- **Toda ação sobre um comunicado passa por `garantirPodeVer`**: o aluno só
+  marca, dispensa ou lê o que consegue abrir.
+- **O fan-out agora "assume" a linha que o aluno já tinha.** Se um `OPCIONAL`
+  lido ou marcado vira `OBRIGATORIO`, a linha passa a `automatico: true` em vez
+  de ser pulada pelo `skipDuplicates`. Sem isso o aluno ficaria com um
+  obrigatório fora da agenda.
+- **Devendo para a tarefa 9:** a notificação `DISPENSA_REGISTRADA` e o
+  `LogAuditoria` da dispensa (§6.4). Ver `docs/pendencias-tecnicas.md`, item 13.
+- **Para a tarefa 9 (dashboard):** o contador de não lidos conta `ItemAgenda`
+  com `lidoEm IS NULL` — e comunicado que o aluno nunca abriu **não tem linha**,
+  a não ser que seja obrigatório. O contador vai precisar partir dos comunicados
+  que alcançam o aluno, não só dos itens.
