@@ -365,3 +365,18 @@ export class NivelIncompativel extends ErroDeDominio {
     );
   }
 }
+
+/** 404 — conflito inexistente (§5.7). Incorporado em 05/10/2026. */
+export class ConflitoNaoEncontrado extends ErroDeDominio {
+  constructor(
+    mensagem = 'Conflito não encontrado.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'CONFLITO_NAO_ENCONTRADO',
+      mensagem,
+      CODIGOS_DE_ERRO.CONFLITO_NAO_ENCONTRADO,
+      detalhes,
+    );
+  }
+}

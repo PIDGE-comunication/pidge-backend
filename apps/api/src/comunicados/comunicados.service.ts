@@ -25,6 +25,7 @@ import {
 import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { ConflitoService } from '../conflitos/conflito.service';
 
 const SELECAO_DE_SEGMENTOS = {
   select: {
@@ -66,6 +67,7 @@ export class ComunicadosService {
     private readonly politica: ComunicadoPolicyService,
     private readonly anosLetivos: AnosLetivosService,
     private readonly fanOut: FanOutService,
+    private readonly conflitos: ConflitoService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -181,6 +183,10 @@ export class ComunicadosService {
    * Editável em RASCUNHO, REJEITADO e PUBLICADO (§5.4). Em AUTORIZADO o PATCH é
    * aceito e devolve o comunicado para RASCUNHO, invalidando a autorização
    * (§5.6) — é o que impede aprovar um texto e publicar outro.
+   *
+   * Em PUBLICADO, a edição passa pela mesma detecção de conflito da publicação
+   * e pode responder `409 CONFLITO_DE_AGENDA` (§6.3). Só as sobreposições
+   * novas pedem confirmação; as que já têm conflito em aberto são reavaliadas.
    */
   async atualizar(
     id: string,
@@ -225,6 +231,20 @@ export class ComunicadosService {
           )
         : null;
 
+    const conflitosConfirmados =
+      status === StatusComunicado.PUBLICADO
+        ? await this.conflitos.exigirConfirmacao(
+            {
+              id,
+              anoLetivo: atual.anoLetivo,
+              inicioEvento: janelas.inicioEvento,
+              fimEvento: janelas.fimEvento,
+              segmentos: segmentos ?? atual.segmentos,
+            },
+            dto.confirmarConflitos ?? [],
+          )
+        : null;
+
     await this.prisma.$transaction(async (tx) => {
       if (segmentos !== null) {
         // Segmentação é substituição completa, não merge.
@@ -259,6 +279,13 @@ export class ComunicadosService {
           tx,
         );
       }
+
+      if (conflitosConfirmados !== null) {
+        await this.conflitos.registrar(id, conflitosConfirmados, tx);
+        // Depois do registro: resolve o que a edição desfez e atualiza o
+        // alcance do que continua valendo (§6.3).
+        await this.conflitos.reavaliar(id, usuario.id, tx);
+      }
     });
 
     return this.buscar(id, usuario);
@@ -267,13 +294,12 @@ export class ComunicadosService {
   /**
    * `POST /comunicados/:id/publicar` — o fluxo da §6.2.
    *
-   * A detecção de conflito (passos 3 e 4b) é da tarefa 7; por ora só existe o
-   * caminho 4a, sem conflito, e por isso `confirmarConflitos` ainda não tem o
-   * que confirmar.
+   * A notificação `CONFLITO_DETECTADO` e o `LogAuditoria` do passo 4c são da
+   * tarefa 9.
    */
   async publicar(
     id: string,
-    _dto: PublicarComunicadoDto,
+    dto: PublicarComunicadoDto,
     usuario: UsuarioAutenticado,
   ): Promise<ComunicadoDetalhado> {
     const atual = await this.carregarParaEscrita(id);
@@ -289,6 +315,13 @@ export class ComunicadosService {
       atual.anoLetivo,
     );
 
+    // Passos 3 e 4: sem conflito, segue; com conflito, só segue se
+    // `confirmarConflitos` cobrir todos — senão, 409.
+    const conflitosConfirmados = await this.conflitos.exigirConfirmacao(
+      { id, ...atual },
+      dto.confirmarConflitos,
+    );
+
     const agora = this.relogio.agora();
 
     await this.prisma.$transaction(async (tx) => {
@@ -298,6 +331,7 @@ export class ComunicadosService {
       });
 
       await this.fanOut.sincronizar({ id, nivel: atual.nivel }, publicoAlvo, tx);
+      await this.conflitos.registrar(id, conflitosConfirmados, tx);
     });
 
     return this.buscar(id, usuario);
@@ -330,6 +364,7 @@ export class ComunicadosService {
       });
 
       await this.fanOut.limpar(id, tx);
+      await this.conflitos.reavaliar(id, usuario.id, tx);
     });
 
     return this.buscar(id, usuario);
@@ -339,7 +374,8 @@ export class ComunicadosService {
    * `POST /comunicados/:id/arquivar` — encerra antecipadamente.
    *
    * Ao contrário de despublicar, mantém o histórico da agenda (§5.4): o que já
-   * aconteceu continua valendo para relatório e auditoria.
+   * aconteceu continua valendo para relatório e auditoria. Os conflitos
+   * pendentes dele se resolvem: arquivado não disputa mais horário (§6.3).
    */
   async arquivar(
     id: string,
@@ -350,9 +386,13 @@ export class ComunicadosService {
     this.politica.garantirPodeEditar(atual, usuario);
     this.estados.garantirTransicao(atual.status, StatusComunicado.ARQUIVADO);
 
-    await this.prisma.comunicado.update({
-      where: { id },
-      data: { status: StatusComunicado.ARQUIVADO },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.comunicado.update({
+        where: { id },
+        data: { status: StatusComunicado.ARQUIVADO },
+      });
+
+      await this.conflitos.reavaliar(id, usuario.id, tx);
     });
 
     return this.buscar(id, usuario);
@@ -361,8 +401,8 @@ export class ComunicadosService {
   /**
    * `DELETE /comunicados/:id` — soft delete.
    *
-   * Estando publicado, também sai das agendas (§5.4). Resolver os conflitos
-   * abertos, que a mesma linha da §5.4 pede, é da tarefa 7.
+   * Estando publicado, também sai das agendas e resolve os conflitos abertos
+   * (§5.4).
    */
   async excluir(id: string, usuario: UsuarioAutenticado): Promise<void> {
     const atual = await this.carregarParaEscrita(id);
@@ -378,6 +418,8 @@ export class ComunicadosService {
       if (atual.status === StatusComunicado.PUBLICADO) {
         await this.fanOut.limpar(id, tx);
       }
+
+      await this.conflitos.reavaliar(id, usuario.id, tx);
     });
   }
 

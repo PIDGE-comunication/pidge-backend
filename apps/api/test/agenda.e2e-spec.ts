@@ -116,11 +116,26 @@ describe('Agenda do aluno (e2e)', () => {
 
     const id = (criado.body as { id: string }).id;
 
-    await request(amb.servidor)
-      .post(`${COMUNICADOS}/${id}/publicar`)
-      .set('Authorization', `Bearer ${tokenAdmin}`)
-      .send({})
-      .expect(200);
+    const publicarCom = (confirmarConflitos: string[]) =>
+      request(amb.servidor)
+        .post(`${COMUNICADOS}/${id}/publicar`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ confirmarConflitos });
+
+    // Vários testes publicam dois eventos no mesmo horário para o mesmo
+    // público. Conflito não é o assunto aqui, então o helper faz o que o front
+    // faria: confirma o que o 409 apontar e publica (§6.2).
+    const primeira = await publicarCom([]);
+
+    if (primeira.status === 409) {
+      const { conflitos } = (
+        primeira.body as { detalhes: { conflitos: { comunicadoId: string }[] } }
+      ).detalhes;
+
+      await publicarCom(conflitos.map((c) => c.comunicadoId)).expect(200);
+    } else {
+      expect(primeira.status).toBe(200);
+    }
 
     return id;
   }

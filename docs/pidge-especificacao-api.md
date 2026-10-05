@@ -544,6 +544,7 @@ model RedefinicaoDeSenha {
 | `ANO_LETIVO_NAO_CONFIGURADO` | 409 | Nenhum ano letivo marcado como corrente |
 | `PLANILHA_INVALIDA` | 422 | Arquivo de importação ilegível ou em formato não aceito |
 | `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado; arquivo ausente, vazio, de tipo não aceito ou com conteúdo diferente do tipo informado; mais de 10 anexos no comunicado (§5.5.1) |
+| `CONFLITO_NAO_ENCONTRADO` | 404 | Id de conflito inexistente |
 | `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
@@ -555,6 +556,8 @@ invertida e as cinco validações da §5.4.1 continuam reusando `JANELA_INVALIDA
 `NIVEL_INCOMPATIVEL` entrou em 05/10/2026, com as rotas da §5.8: a tabela não
 tinha como responder "este comunicado não é do nível que esta rota aceita", e
 reusar `DISPENSA_NAO_PERMITIDA` impediria o front de distinguir os casos.
+`CONFLITO_NAO_ENCONTRADO` entrou no mesmo dia, com as rotas da §5.7, seguindo o
+padrão dos outros "id não existe".
 
 ---
 
@@ -728,11 +731,56 @@ Decidido em 05/10/2026, ao implementar as rotas.
 |---|---|---|---|
 | GET | `/conflitos` | AD/GR/SA | AD/GR veem conflitos que envolvem comunicados seus; SA vê todos. Filtro `status`. |
 | GET | `/conflitos/:id` | envolvidos / SA | Os dois comunicados lado a lado + `alunosAfetados` + sobreposição de horário em minutos. |
-| POST | `/conflitos/:id/ciente` | envolvidos | Marca a notificação como vista; o conflito segue `PENDENTE`. |
+| POST | `/conflitos/:id/ciente` | envolvidos | Marca a notificação como vista; o conflito segue `PENDENTE`. **Ainda não implementada** — depende das notificações (tarefa 9); ver §5.7.1. |
 | POST | `/conflitos/:id/autorizar-convivencia` | SA | `{ observacao }`. → `CONVIVENCIA_AUTORIZADA`. Válvula de escape quando os dois eventos realmente podem coexistir. |
 | GET | `/conflitos/contagem` | AD/GR/SA | Badge de pendências. |
 
 > Não existe rota "resolver conflito". A resolução é **consequência**: editar horário/segmento ou excluir um dos comunicados dispara a reavaliação, e o conflito vira `RESOLVIDO` sozinho.
+
+#### 5.7.1 O que as §5.7, §6.2 e §6.3 não diziam
+
+Decidido em 05/10/2026, ao implementar a detecção.
+
+- **`POST /conflitos/:id/ciente` fica para a tarefa 9.** O que ela marca é a
+  notificação, que ainda não existe, e `Conflito` não tem coluna de "ciente".
+- **A convivência autorizada continua valendo depois de uma edição.** Enquanto
+  os dois comunicados se sobrepuserem, o par segue `CONVIVENCIA_AUTORIZADA` e a
+  edição não pede confirmação de novo; só `alunosAfetados` é recalculado. Se
+  deixarem de se sobrepor, o registro **não** vira `RESOLVIDO` — a §6.3 só
+  resolve `PENDENTE`.
+- **`observacao` é obrigatória, sem tamanho mínimo**, em
+  `autorizar-convivencia`. Vazia ou ausente é `400`. Só conflito `PENDENTE`
+  pode ser autorizado; nos outros status, `409 TRANSICAO_INVALIDA`.
+- **Só sobreposição nova pede confirmação.** É a leitura de "novas
+  sobreposições" da §6.3: par que já tem conflito `PENDENTE` ou
+  `CONVIVENCIA_AUTORIZADA` não volta no `409` — senão corrigir o título de um
+  comunicado em conflito exigiria confirmar tudo de novo. Par `RESOLVIDO` que
+  volta a se sobrepor **é** novo: pede confirmação e o mesmo registro volta a
+  `PENDENTE` (o par é único no banco).
+- **`PATCH /comunicados/:id` aceita `confirmarConflitos`**, como o `publicar`.
+  Só tem efeito em comunicado `PUBLICADO`; editar rascunho nunca responde `409`.
+- **A é o que já estava publicado; B é o que agiu por cima** — quem publicou
+  ou quem editou. Numa edição, isso vale mesmo que B tenha sido publicado
+  antes de A: o que importa é quem criou a sobreposição.
+- **Quem resolve um conflito é quem fez a mudança.** `resolvidoPor` recebe o
+  usuário que editou, despublicou, arquivou ou excluiu; em
+  `CONVIVENCIA_AUTORIZADA`, o Super Admin que autorizou.
+- **As desigualdades de horário são estritas**, como no SQL da §6.2: evento
+  que termina às 15h não conflita com outro que começa às 15h.
+  `minutosSobrepostos` arredonda para cima, então nunca é zero num conflito.
+- **`alunosAfetados` conta quem está nos dois públicos ao mesmo tempo**, e pode
+  ser zero: a regra da §6.2 é sobre os segmentos se cruzarem, não sobre haver
+  aluno matriculado no cruzamento.
+- **`segmentosEmComum` é a interseção dos dois públicos**, um item por recorte:
+  `{ cursoId, curso, serie, turno }`, com `curso` valendo o nome do curso ou
+  `"Todos"`, e `serie`/`turno` nulos quando o recorte não filtra por eles.
+- **O dry-run só exige `segmentos`.** A rota é chamada com o formulário pela
+  metade; os outros campos do corpo de criação são aceitos e ignorados. Sem
+  datas de evento, a resposta é `{ "conflitos": [] }`. Com `comunicadoId`, o
+  resultado é o que a edição pediria para confirmar.
+- **`GET /conflitos` é paginado** (§4) e ordenado por `detectadoEm`.
+  `GET /conflitos/contagem` responde `{ "pendentes": n }`, no mesmo escopo da
+  lista. `GET /comunicados/:id/conflitos` devolve uma lista simples.
 
 ### 5.8 Agenda do aluno — `/agenda`
 

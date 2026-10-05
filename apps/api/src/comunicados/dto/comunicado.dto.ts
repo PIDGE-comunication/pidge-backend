@@ -130,4 +130,13 @@ export class AtualizarComunicadoDto {
   @IsArray()
   @IsUUID(undefined, { each: true })
   anexosIds?: string[];
+
+  /**
+   * Só tem efeito ao editar um comunicado `PUBLICADO`: ids dos comunicados cujo
+   * conflito novo o autor já viu e aceita (§6.3), como em `POST /publicar`.
+   */
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  confirmarConflitos?: string[];
 }

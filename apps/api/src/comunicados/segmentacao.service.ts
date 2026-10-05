@@ -164,7 +164,7 @@ export class SegmentacaoService {
    * Dois segmentos se intersectam se, em cada dimensão, um dos lados é `null`
    * **ou** os valores são iguais (§2.2).
    *
-   * É a regra que a detecção de conflito da tarefa 7 vai usar; fica aqui porque
+   * É a regra que a detecção de conflito (§6.2) usa; fica aqui porque
    * é a mesma semântica de segmentação, e não uma regra de conflito.
    */
   seIntersectam(a: Segmento, b: Segmento): boolean {

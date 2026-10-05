@@ -40,6 +40,9 @@ export const CODIGOS_DE_ERRO = {
 
   // Incorporado em 05/10/2026, com as rotas da agenda (§5.8).
   NIVEL_INCOMPATIVEL: HttpStatus.UNPROCESSABLE_ENTITY,
+
+  // Incorporado em 05/10/2026, com as rotas de conflito (§5.7).
+  CONFLITO_NAO_ENCONTRADO: HttpStatus.NOT_FOUND,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoDeErro = keyof typeof CODIGOS_DE_ERRO;

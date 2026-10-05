@@ -547,3 +547,51 @@ ainda não foi decidido (ver item 12).
    que limita o risco.
 4. **O limite de 10 anexos por comunicado e os 5 MB não são configuráveis** —
    são constantes no código (`MAXIMO_DE_ANEXOS` e `TAMANHO_MAXIMO_DO_ANEXO`).
+
+---
+
+## 15. Tarefa 7 (conflitos): o que ficou devendo
+
+Feita em 05/10/2026. As decisões de regra estão na **§5.7.1 da especificação**;
+aqui fica o que foi adiado e o que precisa de decisão.
+
+1. **Nenhuma notificação de conflito é enviada.** A §6.2 manda notificar
+   `CONFLITO_DETECTADO` ao autor de A, e a §6.3, `CONFLITO_RESOLVIDO` aos dois
+   autores. O módulo de notificações é da tarefa 9. **Quando entra:** tarefa 9;
+   os ganchos são `ConflitoService.registrar` e `ConflitoService.reavaliar`,
+   que já rodam dentro da transação de quem publica ou edita.
+
+2. **`POST /conflitos/:id/ciente` não existe.** Decidido não criar uma rota sem
+   efeito. Entra com as notificações, na tarefa 9.
+
+3. **Nenhum `LogAuditoria`.** A publicação forçada (§6.2, passo 4c) e a
+   autorização de convivência são as duas escritas mais sensíveis do módulo, e
+   nenhuma registra log — mesma dívida da publicação e da dispensa (itens 10 e
+   13). **Quando entra:** tarefa 9.
+
+4. **Os dois comunicados sobrepostos do seed não têm `Conflito` registrado.** O
+   seed os grava direto no banco, já `PUBLICADO`, sem passar pela publicação.
+   A detecção os enxerga — `POST /comunicados/verificar-conflitos` no horário
+   deles devolve os dois —, mas `GET /conflitos` vem vazio numa base recém
+   semeada. Se o front precisar de um conflito pronto para desenhar a tela, o
+   seed pode criar a linha; não foi feito porque ninguém pediu.
+
+5. **`CONVIVENCIA_AUTORIZADA` nunca sai desse status.** Foi a decisão: a
+   autorização vale enquanto houver o que autorizar e não é rebaixada. O efeito
+   é que um par autorizado que deixou de se sobrepor continua aparecendo como
+   autorizado na lista. `minutosSobrepostos` vem zero nesse caso, e é assim que
+   o front distingue.
+
+6. **"Fim da exibição" não arquiva nem resolve nada sozinho.** A máquina de
+   estados da §6.1 prevê `PUBLICADO → ARQUIVADO` por "fim da exibição", mas
+   não há rotina que faça isso: comunicado vencido continua `PUBLICADO` e os
+   conflitos dele continuam `PENDENTE`. Como o evento precisa caber na janela
+   de exibição, isso só afeta eventos que já passaram — não bloqueia
+   publicação nova. **Precisa de decisão:** haverá uma rotina agendada?
+
+7. **A detecção e a publicação não são atômicas entre si.** A detecção roda
+   antes da transação; dois gestores publicando no mesmo segundo, um sobre o
+   outro, podem os dois passar sem conflito registrado. A §6.2 trata a corrida
+   entre "ver o aviso" e "confirmar", que está coberta; esta é mais estreita e
+   foi aceita pelo volume da escola. A saída, se um dia incomodar, é um
+   `advisory lock` do Postgres em volta da publicação.

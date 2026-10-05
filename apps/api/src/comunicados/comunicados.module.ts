@@ -7,6 +7,7 @@ import { SegmentacaoModule } from './segmentacao.module';
 import { SegmentosController } from './segmentos.controller';
 import { AgendaModule } from '../agenda/agenda.module';
 import { AnosLetivosModule } from '../anos-letivos/anos-letivos.module';
+import { ConflitosModule } from '../conflitos/conflitos.module';
 
 /** CRUD, publicação, máquina de estados e segmentação. */
 @Module({
@@ -15,6 +16,8 @@ import { AnosLetivosModule } from '../anos-letivos/anos-letivos.module';
     SegmentacaoModule,
     // Publicar dispara o fan-out de agenda (§2.4).
     AgendaModule,
+    // Publicar e editar passam pela detecção de conflito (§6.2 e §6.3).
+    ConflitosModule,
   ],
   controllers: [ComunicadosController, SegmentosController],
   // `ComunicadoPolicyService` vem do `SegmentacaoModule`.

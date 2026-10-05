@@ -10,6 +10,7 @@ import {
   AnoLetivoNaoEncontrado,
   ComunicadoNaoEncontrado,
   ConflitoDeAgenda,
+  ConflitoNaoEncontrado,
   ContaDesativada,
   CredenciaisInvalidas,
   CursoComAlunos,
@@ -65,6 +66,7 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
 
   // Incorporado à tabela em 05/10/2026.
   ['NIVEL_INCOMPATIVEL', NivelIncompativel],
+  ['CONFLITO_NAO_ENCONTRADO', ConflitoNaoEncontrado],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

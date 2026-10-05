@@ -5,10 +5,8 @@ export class PublicarComunicadoDto {
   /**
    * Ids dos comunicados cujo conflito o autor já viu e aceita (§6.2).
    *
-   * O campo existe desde já porque é contrato da rota na §5.4 e o
-   * `ValidationPipe` roda com `forbidNonWhitelisted` — sem ele, o front que
-   * seguir a especificação levaria 400. A detecção de conflito em si é da
-   * tarefa 7; até lá nada é confirmado porque nada é detectado.
+   * Precisa cobrir todos os conflitos que a publicação encontrar; se faltar
+   * um, a resposta é `409 CONFLITO_DE_AGENDA` com os que ficaram de fora.
    */
   @IsOptional()
   @IsArray()

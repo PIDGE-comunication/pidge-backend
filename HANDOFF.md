@@ -3,8 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 6b
-commitadas · próximo passo: **tarefa 7, conflitos**
+**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 7
+commitadas · próximo passo: **tarefa 8, autorizações do grêmio**
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -55,8 +55,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 350 unitários
-pnpm test:e2e                 # 225 e2e, exigem Postgres no ar
+pnpm test                     # 396 unitários
+pnpm test:e2e                 # 277 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
@@ -84,7 +84,9 @@ acesso. Os outros entram direto.
 
 O seed também cria 3 cursos (DS, ADM, ENF), o ano letivo 2026 como corrente e 6
 comunicados publicados — dois deles **propositalmente sobrepostos**, para servir
-de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
+de fixture da detecção de conflito. Não "conserte" os horários. Eles entram
+direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
+`GET /conflitos` vem vazio numa base recém-semeada.
 
 ---
 
@@ -95,10 +97,10 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] **3. `usuarios` + `cursos` + importação em lote**
 - [x] **3.5. Ano letivo, virada de ano e fila de credenciais** *(não está na §11; nasceu das decisões da §10)*
 - [x] **4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`**
-- [x] **5. Publicação + fan-out de agenda** *(sem conflito ainda)*
+- [x] **5. Publicação + fan-out de agenda**
 - [x] **6. `agenda` do aluno + dispensas**
 - [x] **6b. `uploads`** *(§5.5; entrou na ordem em 17/08/2026)*
-- [ ] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
+- [x] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [ ] **8. `autorizacoes` do grêmio**
 - [ ] **9. `notificacoes` + `auditoria` + `dashboard`**
 - [ ] **10. Relatórios de participantes e exportações**
@@ -161,11 +163,11 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] `PATCH /comunicados/:id`
 - [x] `DELETE /comunicados/:id`
 - [x] `POST /comunicados/:id/duplicar`
-- [x] `POST /comunicados/:id/publicar` — sem detecção de conflito ainda
+- [x] `POST /comunicados/:id/publicar` — `409 CONFLITO_DE_AGENDA` até confirmar
 - [x] `POST /comunicados/:id/despublicar`
 - [x] `POST /comunicados/:id/arquivar`
-- [ ] `POST /comunicados/verificar-conflitos` — tarefa 7
-- [ ] `GET /comunicados/:id/conflitos` — tarefa 7
+- [x] `POST /comunicados/verificar-conflitos` — dry-run
+- [x] `GET /comunicados/:id/conflitos`
 
 ### `/agenda` (§5.8) — completo, tudo restrito a `ALUNO`
 
@@ -184,16 +186,23 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] `DELETE /uploads/:id` — só órfão, por quem enviou ou pelo SA
 - [x] `GET /uploads/:id/arquivo` *(fora da §5.5 — ver §5.5.1)*
 
+### `/conflitos` (§5.7) — falta uma rota
+
+- [x] `GET /conflitos` — AD/GR veem os seus; SA, todos
+- [x] `GET /conflitos/contagem`
+- [x] `GET /conflitos/:id`
+- [x] `POST /conflitos/:id/autorizar-convivencia` — só SA, `observacao` obrigatória
+- [ ] `POST /conflitos/:id/ciente` — tarefa 9, com as notificações
+
 ### Ainda não iniciados
 
 - [ ] `/autorizacoes` (§5.6) — tarefa 8
-- [ ] `/conflitos` (§5.7) — tarefa 7
 - [ ] `/comunicados/:id/participantes` e `/metricas` (§5.9) — tarefa 10
 - [ ] `/notificacoes` (§5.10) — tarefa 9
 - [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
 
 Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
-`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`.
+`autorizacoes`, `dashboard`, `notificacoes`.
 
 ---
 
@@ -274,6 +283,12 @@ ele antes.
       `20261005171341_anexo_enviado_por`) e teto de 10 anexos por comunicado.
       S3 foi descartado por ora: pediria SDK, credenciais e fornecedor que
       ninguém escolheu. Trocar depois é uma classe nova, não uma reescrita.
+- [x] **Conflito: só sobreposição nova pede confirmação, e a convivência
+      autorizada não cai com edição.** Decidido em 05/10/2026 e escrito na
+      **§5.7.1**. Par com conflito `PENDENTE` ou `CONVIVENCIA_AUTORIZADA` não
+      volta no `409`; par `RESOLVIDO` que volta a se sobrepor, sim, e reusa o
+      mesmo registro. `observacao` é obrigatória em `autorizar-convivencia`.
+      `CONFLITO_NAO_ENCONTRADO` (404) é o 14º código extra da tabela 4.1.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
@@ -310,6 +325,13 @@ que resta, em ordem de urgência:
 - [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
       nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
       existir, varrer as escritas já feitas e acrescentar o log.
+- [ ] **Conflitos devem notificação, log e uma rota à tarefa 9.**
+      `CONFLITO_DETECTADO`, `CONFLITO_RESOLVIDO`, o `LogAuditoria` da
+      publicação forçada e `POST /conflitos/:id/ciente`. Ver
+      `docs/pendencias-tecnicas.md`, item 15.
+- [ ] **"Fim da exibição" não arquiva sozinho.** A §6.1 prevê a transição,
+      mas não há rotina agendada; comunicado vencido segue `PUBLICADO`.
+      Decidir se haverá. Item 15 das pendências.
 - [ ] **A dispensa (§6.4) deve o mesmo `LogAuditoria` e a notificação
       `DISPENSA_REGISTRADA` ao autor**, também para a tarefa 9. Ver
       `docs/pendencias-tecnicas.md`, item 13.
@@ -337,7 +359,7 @@ Coisas que já morderam. Leia antes de mexer nas áreas correspondentes.
    o caso mais comum do sistema. **Use sempre `SegmentacaoService`** em vez de
    remontar o filtro à mão: `filtroDeMatriculas` para "que alunos este
    comunicado alcança" e `segmentosQueAlcancam` para o caminho inverso. A
-   detecção de conflito (tarefa 7) vai precisar dos dois.
+   detecção de conflito usa `publicosSeCruzam`, do mesmo service.
 2. **"Exatamente um ano letivo corrente" é garantido pelo service, não pelo
    banco.** Exigiria índice único parcial, que o Prisma não declara.
    `AnosLetivosService` é o único escritor autorizado da coluna `corrente`.
@@ -394,19 +416,41 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 7: `conflitos` (§5.7, §6.2 e §6.3)** — detecção, dry-run, publicação
-forçada e reavaliação. Fecha os passos 3, 4b e 4c da §6.2: o
-`POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não há
-o que confirmar. Peças que já existem:
+**Tarefa 8: `autorizacoes` do grêmio (§5.6).** O grêmio cria comunicado mas não
+publica direto: solicita autorização, o Super Admin aprova ou recusa. Peças que
+já existem:
 
-- `SegmentacaoService.seIntersectam()` e `publicosSeCruzam()` — a regra da §2.2
-  de quando dois públicos se cruzam. Ver armadilha nº 1.
-- O seed traz dois comunicados **propositalmente sobrepostos** (Reunião de Pais
-  x Palestra sobre Vestibular) como fixture.
-- `ConflitoDeAgenda` (409) já está na tabela 4.1.
+- `ComunicadoStateService` já tem as transições `RASCUNHO → AGUARDANDO_AUTORIZACAO
+  → AUTORIZADO | REJEITADO` da §6.1, testadas.
+- `ComunicadoPolicyService.garantirPodePublicar` já barra o grêmio sem
+  `AUTORIZADO` com `403 AGUARDANDO_AUTORIZACAO`.
+- Editar um `AUTORIZADO` já o devolve para `RASCUNHO` (§5.6).
+- `SolicitacaoAutorizacao` existe no schema, sem `@unique` em `comunicadoId`,
+  para guardar o histórico.
 
-A notificação `CONFLITO_DETECTADO` cai na mesma dívida das outras: o módulo de
-notificações é da tarefa 9.
+As notificações `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_APROVADA` e
+`AUTORIZACAO_RECUSADA` caem na mesma dívida das outras: tarefa 9.
+
+### O que a tarefa 7 deixou pronto
+
+Tudo em `src/conflitos/`. `ConflitoService` faz detecção, registro e
+reavaliação; `ComunicadosService` o chama em publicar, editar, despublicar,
+arquivar e excluir. O que vale saber antes de mexer ali:
+
+- **Conflito = horário de evento sobreposto + público em comum** (§2.1). Só
+  `PUBLICADO` e não excluído ocupa horário. Janela de exibição não entra.
+- **`exigirConfirmacao` roda antes da transação e lança o `409`**; `registrar`
+  e `reavaliar` rodam dentro dela. Em edição, a ordem é registrar e depois
+  reavaliar.
+- **Só sobreposição nova pede confirmação** — par com conflito em aberto é
+  pulado. Não "simplifique" isso: sem o filtro, corrigir um título exigiria
+  reconfirmar todos os conflitos.
+- **Não existe rota para resolver conflito.** Quem resolve é `reavaliar`,
+  chamado depois de qualquer mudança no comunicado. Operação nova que mexa em
+  status, horário ou segmento de comunicado **precisa chamá-lo**.
+- **`CONVIVENCIA_AUTORIZADA` nunca é rebaixada** por `reavaliar`.
+- Os testes que publicam dois eventos no mesmo horário sem querer testar
+  conflito (`test/agenda.e2e-spec.ts`) confirmam o `409` no helper.
 
 ### O que a tarefa 6b deixou pronto
 
