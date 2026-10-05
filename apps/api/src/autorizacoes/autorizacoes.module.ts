@@ -13,5 +13,7 @@ import { ConflitosModule } from '../conflitos/conflitos.module';
   imports: [ComunicadosModule, ConflitosModule],
   controllers: [AutorizacoesController, AutorizacaoDoComunicadoController],
   providers: [AutorizacoesService],
+  // O painel do Super Admin mostra o começo da fila (§5.11).
+  exports: [AutorizacoesService],
 })
 export class AutorizacoesModule {}

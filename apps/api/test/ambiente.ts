@@ -102,6 +102,24 @@ export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
       ],
     },
   });
+  // Os testes notificam contas que não são de teste — os Super Admins e os
+  // alunos do seed — e essas não saem na cascata do usuário. Toda notificação
+  // cita o título do comunicado, e todo comunicado de teste começa com "E2E ".
+  await prisma.notificacao.deleteMany({
+    where: { mensagem: { contains: '"E2E ' } },
+  });
+  // Apagar o usuário só anularia `atorId`, deixando o log órfão para trás.
+  await prisma.logAuditoria.deleteMany({
+    where: {
+      ator: {
+        OR: [
+          { email: { contains: SUFIXO_DE_TESTE } },
+          { nome: { startsWith: 'E2E ' } },
+          { matricula: { startsWith: 'ZZ' } },
+        ],
+      },
+    },
+  });
   // Anexo órfão não cai na cascata do comunicado, e apagar o usuário só
   // anularia `enviadoPorId` — a linha ficaria para trás.
   await prisma.anexo.deleteMany({

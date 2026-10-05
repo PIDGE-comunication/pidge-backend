@@ -546,6 +546,7 @@ model RedefinicaoDeSenha {
 | `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado; arquivo ausente, vazio, de tipo não aceito ou com conteúdo diferente do tipo informado; mais de 10 anexos no comunicado (§5.5.1) |
 | `CONFLITO_NAO_ENCONTRADO` | 404 | Id de conflito inexistente |
 | `AUTORIZACAO_NAO_ENCONTRADA` | 404 | Id de solicitação de autorização inexistente |
+| `NOTIFICACAO_NAO_ENCONTRADA` | 404 | Id de notificação inexistente, ou de outro usuário |
 | `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
@@ -559,7 +560,7 @@ tinha como responder "este comunicado não é do nível que esta rota aceita", e
 reusar `DISPENSA_NAO_PERMITIDA` impediria o front de distinguir os casos.
 `CONFLITO_NAO_ENCONTRADO` entrou no mesmo dia, com as rotas da §5.7, seguindo o
 padrão dos outros "id não existe". `AUTORIZACAO_NAO_ENCONTRADA` veio com as
-rotas da §5.6, pelo mesmo motivo.
+rotas da §5.6, pelo mesmo motivo, e `NOTIFICACAO_NAO_ENCONTRADA` com as da §5.10.
 
 ---
 
@@ -770,7 +771,7 @@ Decidido em 05/10/2026, ao implementar as rotas.
 |---|---|---|---|
 | GET | `/conflitos` | AD/GR/SA | AD/GR veem conflitos que envolvem comunicados seus; SA vê todos. Filtro `status`. |
 | GET | `/conflitos/:id` | envolvidos / SA | Os dois comunicados lado a lado + `alunosAfetados` + sobreposição de horário em minutos. |
-| POST | `/conflitos/:id/ciente` | envolvidos | Marca a notificação como vista; o conflito segue `PENDENTE`. **Ainda não implementada** — depende das notificações (tarefa 9); ver §5.7.1. |
+| POST | `/conflitos/:id/ciente` | envolvidos | Marca a notificação como vista; o conflito segue `PENDENTE`. Ver §5.7.1. |
 | POST | `/conflitos/:id/autorizar-convivencia` | SA | `{ observacao }`. → `CONVIVENCIA_AUTORIZADA`. Válvula de escape quando os dois eventos realmente podem coexistir. |
 | GET | `/conflitos/contagem` | AD/GR/SA | Badge de pendências. |
 
@@ -780,8 +781,11 @@ Decidido em 05/10/2026, ao implementar as rotas.
 
 Decidido em 05/10/2026, ao implementar a detecção.
 
-- **`POST /conflitos/:id/ciente` fica para a tarefa 9.** O que ela marca é a
-  notificação, que ainda não existe, e `Conflito` não tem coluna de "ciente".
+- **`POST /conflitos/:id/ciente` marca como lidas as notificações que o usuário
+  tem sobre aquele conflito** e responde `204`. Só os dois autores; o conflito
+  não muda. Implementada em 05/10/2026, com as notificações — até então não
+  havia o que marcar. `Conflito` não tem coluna de "ciente": a notificação é
+  achada pelo `linkRelativo`, que carrega o id do conflito (§5.10.1).
 - **A convivência autorizada continua valendo depois de uma edição.** Enquanto
   os dois comunicados se sobrepuserem, o par segue `CONVIVENCIA_AUTORIZADA` e a
   edição não pede confirmação de novo; só `alunosAfetados` é recalculado. Se
@@ -924,12 +928,124 @@ Decidido em 05/10/2026, ao implementar as rotas.
 | `DISPENSA_REGISTRADA` | autor | Aluno dispensou obrigatório |
 | `COMUNICADO_OBRIGATORIO` | alunos do segmento | Publicação de obrigatório |
 
+#### 5.10.1 O que a tabela da §5.10 não dizia
+
+Decidido em 05/10/2026, ao implementar as rotas.
+
+- **Notificação é só dentro do sistema.** Não há e-mail nem push (§10, item 3);
+  o front consulta `/notificacoes/contagem` a cada 60s (§10, item 4).
+- **Ela nasce na mesma transação do fato que a causou.** Publicação barrada
+  por conflito, dispensa recusada, qualquer escrita desfeita: a notificação
+  não existe.
+- **A decisão de uma autorização avisa quem solicitou e o autor do
+  comunicado.** Se forem a mesma pessoa, uma notificação só.
+- **`DISPENSA_REGISTRADA` é enviada a cada `POST /dispensa`**, inclusive quando
+  o aluno só troca a justificativa. O texto da justificativa nunca vai na
+  notificação.
+- **`CONFLITO_DETECTADO` não é enviada a quem causou o conflito.** Quem publica
+  por cima do próprio comunicado acabou de confirmar o aviso no `409`.
+- **`COMUNICADO_OBRIGATORIO` é enviada na publicação**, aos alunos do público
+  naquele momento. Aluno matriculado depois recebe o item na agenda (§2.4),
+  mas não a notificação.
+- **`AUTORIZACAO_SOLICITADA` vai aos Super Admins ativos** no momento do pedido.
+- **Para onde cada uma aponta** (`linkRelativo`, nas rotas da §8):
+
+  | Tipo | Link |
+  |---|---|
+  | `COMUNICADO_OBRIGATORIO` | `/comunicados/:id` |
+  | `DISPENSA_REGISTRADA` | `/comunicados/:id/participantes` |
+  | `CONFLITO_DETECTADO`, `CONFLITO_RESOLVIDO` | `/conflitos?conflito=:id` |
+  | `AUTORIZACAO_SOLICITADA` | `/autorizacoes/:id` |
+  | `AUTORIZACAO_APROVADA`, `AUTORIZACAO_RECUSADA` | `/comunicados/:id` |
+
+- **`GET /notificacoes` é paginado** (§4), da mais nova para a mais antiga.
+  `apenasNaoLidas` é `false` por padrão.
+- **`PATCH /notificacoes/:id/lida` devolve a notificação.** Marcar de novo
+  mantém a data da primeira leitura. Notificação de outra pessoa responde o
+  mesmo `404 NOTIFICACAO_NAO_ENCONTRADA` de uma que não existe.
+- **`POST /notificacoes/marcar-todas-lidas` responde `{ "marcadas": n }`.**
+
 ### 5.11 Dashboard e auditoria
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
 | GET | `/dashboard` | autenticado | Payload varia por papel (contadores + listas curtas). Uma rota, resposta polimórfica. |
 | GET | `/auditoria` | SA | Filtros: `acao`, `entidade`, `atorId`, `de`, `ate`. |
+
+#### 5.11.1 O que a tabela da §5.11 não dizia
+
+Decidido em 05/10/2026.
+
+**`GET /dashboard`** devolve um de três formatos, e o campo `papel` diz qual.
+As listas têm no máximo 5 itens. Cada número e cada lista usam o mesmo escopo
+da rota correspondente: o painel nunca mostra mais do que a tela mostraria.
+
+```jsonc
+// ALUNO — a tela `inicio`
+{
+  "papel": "ALUNO",
+  "notificacoesNaoLidas": 2,
+  "comunicadosNaoLidos": 7,      // total, do mural inteiro
+  "proximos": [ /* como GET /agenda/proximos */ ],
+  "naoLidos": [ /* os mais recentes, como itens de GET /comunicados */ ]
+}
+
+// ADMIN e GREMIO — o `painel` da gestão
+{
+  "papel": "ADMIN",
+  "notificacoesNaoLidas": 1,
+  "conflitosPendentes": 1,       // os que envolvem comunicados do usuário
+  "meusComunicados": {           // sempre os seis status, zerados se for o caso
+    "RASCUNHO": 2, "AGUARDANDO_AUTORIZACAO": 0, "AUTORIZADO": 0,
+    "REJEITADO": 0, "PUBLICADO": 4, "ARQUIVADO": 1
+  },
+  "ultimosComunicados": [ /* os do usuário, mais recentes primeiro */ ],
+  "proximosEventos":    [ /* publicados do usuário cujo evento não terminou */ ]
+}
+
+// SUPER_ADMIN — o `painel` de administração
+{
+  "papel": "SUPER_ADMIN",
+  "notificacoesNaoLidas": 3,
+  "conflitosPendentes": 2,       // da escola inteira
+  "autorizacoesPendentes": 3,
+  "entregasPendentes": 12,       // credenciais a entregar em mãos
+  "usuarios": { "SUPER_ADMIN": 1, "ADMIN": 4, "GREMIO": 2, "ALUNO": 612 },  // ativos
+  "filaDeAutorizacoes": [ /* pendentes há mais tempo, como GET /autorizacoes */ ],
+  "conflitosRecentes":  [ /* pendentes mais recentes, como GET /conflitos */ ]
+}
+```
+
+**"Não lido", para o aluno, é o comunicado que está no mural dele e não tem
+`lidoEm`.** A conta parte do mural, e não de `ItemAgenda`: comunicado que o
+aluno nunca abriu só tem item se for obrigatório (§5.8.1).
+
+**`LogAuditoria` é gravado nas escritas sensíveis, dentro da mesma transação
+da escrita** — se ela falha, não há log; se o log falha, ela não acontece. São
+estas:
+
+| Entidade | Ações |
+|---|---|
+| `Usuario` | `USUARIO_CRIADO`, `USUARIO_ATUALIZADO`, `USUARIO_CREDENCIAIS_ALTERADAS`, `USUARIO_SENHA_RESETADA`, `USUARIO_STATUS_ALTERADO`, `USUARIO_EXCLUIDO` |
+| `ImportacaoDeUsuarios` | `USUARIOS_IMPORTADOS` — um log por importação, com os totais |
+| `Comunicado` | `COMUNICADO_PUBLICADO`, `COMUNICADO_DESPUBLICADO`, `COMUNICADO_ARQUIVADO`, `COMUNICADO_EXCLUIDO` |
+| `ItemAgenda` | `DISPENSA_REGISTRADA`, `DISPENSA_CANCELADA` |
+| `Conflito` | `CONFLITO_REGISTRADO`, `CONFLITO_CONVIVENCIA_AUTORIZADA` |
+| `SolicitacaoAutorizacao` | `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_CANCELADA`, `AUTORIZACAO_APROVADA`, `AUTORIZACAO_RECUSADA` |
+
+**Ficam de fora, de propósito:** criar e editar comunicado, marcar e desmarcar
+agenda, leitura, uploads, cursos, anos letivos e login.
+
+- **O log guarda o estado relevante antes e depois**, em `payloadAntes` e
+  `payloadDepois`. **Nunca** senha, hash, token ou o texto de uma justificativa
+  de dispensa.
+- **O e-mail original de uma conta excluída fica no log de `USUARIO_EXCLUIDO`.**
+  A conta é anonimizada (§5.2); a auditoria, que só o Super Admin lê, é o único
+  lugar onde ele sobrevive.
+- **O IP vem da requisição**, sem passar pelos services.
+- **`GET /auditoria` é paginado** (§4), do mais recente para o mais antigo.
+  `acao` e `entidade` só aceitam os valores da tabela acima; `de`/`ate`
+  recortam por `criadoEm`. Cada item traz `ator: { id, nome, papel }`.
 
 ---
 

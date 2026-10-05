@@ -1,12 +1,13 @@
 import { join } from 'node:path';
 
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 
 import { AgendaModule } from './agenda/agenda.module';
 import { AnosLetivosModule } from './anos-letivos/anos-letivos.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
+import { ContextoDaRequisicaoMiddleware } from './auditoria/contexto-da-requisicao';
 import { AuthModule } from './auth/auth.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PapeisGuard } from './auth/guards/papeis.guard';
@@ -30,9 +31,7 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     ConfigModule.forRoot({ isGlobal: true, envFilePath: CAMINHO_DO_ENV }),
     ComumModule,
 
-    // Módulos de domínio (seção 9 da especificação). NotificacoesModule,
-    // AuditoriaModule e DashboardModule ainda são cascas vazias, registradas
-    // para fixar o desenho.
+    // Módulos de domínio (seção 9 da especificação).
     AuthModule,
     UsuariosModule,
     CursosModule,
@@ -63,4 +62,9 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     { provide: APP_GUARD, useExisting: PapeisGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumidor: MiddlewareConsumer): void {
+    // Em toda rota: é de onde o `LogAuditoria` tira o IP de quem agiu.
+    consumidor.apply(ContextoDaRequisicaoMiddleware).forRoutes('{*caminho}');
+  }
+}

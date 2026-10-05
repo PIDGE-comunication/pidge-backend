@@ -24,6 +24,7 @@ import {
   MatriculaEmUso,
   NaoEAutor,
   NivelIncompativel,
+  NotificacaoNaoEncontrada,
   PlanilhaInvalida,
   SegmentoVazio,
   SemPermissao,
@@ -69,6 +70,7 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   ['NIVEL_INCOMPATIVEL', NivelIncompativel],
   ['CONFLITO_NAO_ENCONTRADO', ConflitoNaoEncontrado],
   ['AUTORIZACAO_NAO_ENCONTRADA', AutorizacaoNaoEncontrada],
+  ['NOTIFICACAO_NAO_ENCONTRADA', NotificacaoNaoEncontrada],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

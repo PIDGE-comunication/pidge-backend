@@ -16,6 +16,8 @@ import type {
   SolicitacaoDaResposta,
   SolicitacaoDetalhada,
 } from './tipos';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import type { AcaoDeAuditoria } from '../auditoria/acoes';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { ComunicadoStateService } from '../comunicados/comunicado-state.service';
 import { ComunicadosService } from '../comunicados/comunicados.service';
@@ -30,6 +32,9 @@ import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada'
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { ConflitoService } from '../conflitos/conflito.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { LINKS } from '../notificacoes/tipos';
+import type { TipoDeNotificacao } from '../notificacoes/tipos';
 
 const PESSOA = { select: { id: true, nome: true } } as const;
 
@@ -64,9 +69,9 @@ const SELECAO_DE_SOLICITACAO = {
  * cada passo escreve em duas tabelas — comunicado e solicitação — na mesma
  * transação. As solicitações antigas nunca são apagadas: são o histórico.
  *
- * As notificações `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_APROVADA` e
- * `AUTORIZACAO_RECUSADA` são da tarefa 9. Ver docs/pendencias-tecnicas.md,
- * item 16.
+ * Solicitar avisa todos os Super Admins; a decisão avisa quem solicitou e o
+ * autor do comunicado (decidido em 05/10/2026). Os quatro passos vão para o
+ * `LogAuditoria`.
  */
 @Injectable()
 export class AutorizacoesService {
@@ -75,6 +80,8 @@ export class AutorizacoesService {
     private readonly estados: ComunicadoStateService,
     private readonly comunicados: ComunicadosService,
     private readonly conflitos: ConflitoService,
+    private readonly notificacoes: NotificacoesService,
+    private readonly auditoria: AuditoriaService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -91,7 +98,11 @@ export class AutorizacoesService {
   ): Promise<SolicitacaoDaResposta> {
     const comunicado = await this.prisma.comunicado.findFirst({
       where: { id: comunicadoId, deletadoEm: null },
-      select: { status: true, autor: { select: { papel: true } } },
+      select: {
+        titulo: true,
+        status: true,
+        autor: { select: { papel: true } },
+      },
     });
 
     if (comunicado === null) {
@@ -115,7 +126,7 @@ export class AutorizacoesService {
         data: { status: StatusComunicado.AGUARDANDO_AUTORIZACAO },
       });
 
-      return tx.solicitacaoAutorizacao.create({
+      const solicitacao = await tx.solicitacaoAutorizacao.create({
         data: {
           comunicadoId,
           solicitanteId: usuario.id,
@@ -124,6 +135,35 @@ export class AutorizacoesService {
         },
         select: SELECAO_DE_SOLICITACAO,
       });
+
+      const superAdmins = await tx.usuario.findMany({
+        where: { papel: Papel.SUPER_ADMIN, ativo: true, deletadoEm: null },
+        select: { id: true },
+      });
+
+      await this.notificacoes.notificar(
+        superAdmins.map((superAdmin) => superAdmin.id),
+        {
+          tipo: 'AUTORIZACAO_SOLICITADA',
+          titulo: 'Autorização solicitada',
+          mensagem: `${usuario.nome} pediu autorização para publicar "${comunicado.titulo}".`,
+          linkRelativo: LINKS.autorizacao(solicitacao.id),
+        },
+        tx,
+      );
+
+      await this.auditoria.registrar(
+        {
+          acao: 'AUTORIZACAO_SOLICITADA',
+          entidade: 'SolicitacaoAutorizacao',
+          entidadeId: solicitacao.id,
+          atorId: usuario.id,
+          depois: { status: StatusSolicitacao.PENDENTE, comunicadoId },
+        },
+        tx,
+      );
+
+      return solicitacao;
     });
   }
 
@@ -178,6 +218,18 @@ export class AutorizacoesService {
         where: { id: comunicadoId },
         data: { status: StatusComunicado.RASCUNHO },
       });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'AUTORIZACAO_CANCELADA',
+          entidade: 'SolicitacaoAutorizacao',
+          entidadeId: pendente.id,
+          atorId: usuario.id,
+          antes: { status: StatusSolicitacao.PENDENTE },
+          depois: { status: StatusSolicitacao.CANCELADA, comunicadoId },
+        },
+        tx,
+      );
     });
   }
 
@@ -296,6 +348,10 @@ export class AutorizacoesService {
     return this.revisar(id, superAdmin, {
       solicitacao: StatusSolicitacao.APROVADA,
       comunicado: StatusComunicado.AUTORIZADO,
+      evento: 'AUTORIZACAO_APROVADA',
+      titulo: 'Autorização aprovada',
+      mensagem: (comunicado) =>
+        `"${comunicado}" foi autorizado. Agora é só publicar.`,
       // Guardada em `parecer`: a tabela não tem coluna própria para ela.
       parecer: observacao.length > 0 ? observacao : null,
     });
@@ -310,6 +366,10 @@ export class AutorizacoesService {
     return this.revisar(id, superAdmin, {
       solicitacao: StatusSolicitacao.RECUSADA,
       comunicado: StatusComunicado.REJEITADO,
+      evento: 'AUTORIZACAO_RECUSADA',
+      titulo: 'Autorização recusada',
+      mensagem: (comunicado) =>
+        `"${comunicado}" não foi autorizado. Veja o parecer, edite e reenvie.`,
       parecer: dto.parecer,
     });
   }
@@ -321,6 +381,10 @@ export class AutorizacoesService {
       solicitacao: StatusSolicitacao;
       comunicado: StatusComunicado;
       parecer: string | null;
+      /** O mesmo nome serve de tipo de notificação e de ação de auditoria. */
+      evento: TipoDeNotificacao & AcaoDeAuditoria;
+      titulo: string;
+      mensagem: (tituloDoComunicado: string) => string;
     },
   ): Promise<SolicitacaoDaResposta> {
     const solicitacao = await this.prisma.solicitacaoAutorizacao.findUnique({
@@ -328,7 +392,8 @@ export class AutorizacoesService {
       select: {
         status: true,
         comunicadoId: true,
-        comunicado: { select: { status: true } },
+        solicitanteId: true,
+        comunicado: { select: { status: true, titulo: true, autorId: true } },
       },
     });
 
@@ -353,7 +418,7 @@ export class AutorizacoesService {
         data: { status: decisao.comunicado },
       });
 
-      return tx.solicitacaoAutorizacao.update({
+      const revisada = await tx.solicitacaoAutorizacao.update({
         where: { id },
         data: {
           status: decisao.solicitacao,
@@ -363,6 +428,36 @@ export class AutorizacoesService {
         },
         select: SELECAO_DE_SOLICITACAO,
       });
+
+      // Quem pediu e quem vai publicar — que podem ser a mesma pessoa.
+      await this.notificacoes.notificar(
+        [solicitacao.solicitanteId, solicitacao.comunicado.autorId],
+        {
+          tipo: decisao.evento,
+          titulo: decisao.titulo,
+          mensagem: decisao.mensagem(solicitacao.comunicado.titulo),
+          linkRelativo: LINKS.comunicado(solicitacao.comunicadoId),
+        },
+        tx,
+      );
+
+      await this.auditoria.registrar(
+        {
+          acao: decisao.evento,
+          entidade: 'SolicitacaoAutorizacao',
+          entidadeId: id,
+          atorId: superAdmin.id,
+          antes: { status: solicitacao.status },
+          depois: {
+            status: decisao.solicitacao,
+            comunicadoId: solicitacao.comunicadoId,
+            parecer: decisao.parecer,
+          },
+        },
+        tx,
+      );
+
+      return revisada;
     });
   }
 }

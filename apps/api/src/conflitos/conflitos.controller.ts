@@ -25,8 +25,7 @@ import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
  * Conflitos registrados (§5.7).
  *
  * Não há rota para resolver um conflito: a resolução é consequência de mexer
- * em um dos dois comunicados. `POST /conflitos/:id/ciente` fica para a tarefa
- * 9, porque o que ela marca é a notificação, que ainda não existe.
+ * em um dos dois comunicados.
  */
 @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
 @Controller('conflitos')
@@ -55,6 +54,16 @@ export class ConflitosController {
     @UsuarioAtual() usuario: UsuarioAutenticado,
   ): Promise<ConflitoDaResposta> {
     return this.conflitos.buscar(id, usuario);
+  }
+
+  /** Marca como vistas as notificações do usuário sobre este conflito. */
+  @Post(':id/ciente')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async marcarCiente(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+  ): Promise<void> {
+    await this.conflitos.marcarCiente(id, usuario);
   }
 
   @Papeis(Papel.SUPER_ADMIN)

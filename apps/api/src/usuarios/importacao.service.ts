@@ -7,7 +7,10 @@ import {
   PlanilhaInvalida as FalhaDeLeitura,
   PlanilhaService,
 } from './planilha.service';
+import { randomUUID } from 'node:crypto';
+
 import { FanOutService } from '../agenda/fan-out.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { SenhaService } from '../auth/senha.service';
 import { PlanilhaInvalida } from '../comum/erros/erros-de-dominio';
 import { ENTREGADOR_DE_CREDENCIAIS } from '../comum/entrega/entregador-de-credenciais';
@@ -121,6 +124,7 @@ export class ImportacaoService {
     private readonly planilhas: PlanilhaService,
     private readonly senhas: SenhaService,
     private readonly fanOut: FanOutService,
+    private readonly auditoria: AuditoriaService,
     @Inject(ENTREGADOR_DE_CREDENCIAIS)
     private readonly entregador: EntregadorDeCredenciais,
   ) {}
@@ -150,6 +154,7 @@ export class ImportacaoService {
   async importar(
     nomeDoArquivo: string,
     conteudo: Buffer,
+    atorId: string,
   ): Promise<ResultadoDaImportacao> {
     const linhas = await this.lerLinhas(nomeDoArquivo, conteudo);
 
@@ -195,6 +200,25 @@ export class ImportacaoService {
 
     const criados = await this.criarContas(contasNovas, erros);
     const matriculados = await this.criarMatriculas(matriculasNovas, erros);
+
+    // Um log por importação, e não um por conta: a planilha de uma escola
+    // inteira viraria mil linhas de auditoria dizendo a mesma coisa. Fica
+    // fora de transação porque a importação em si são várias, uma por lote.
+    await this.auditoria.registrar({
+      acao: 'USUARIOS_IMPORTADOS',
+      entidade: 'ImportacaoDeUsuarios',
+      // Não há linha no banco para a importação; o id só agrupa o evento.
+      entidadeId: randomUUID(),
+      atorId,
+      depois: {
+        arquivo: nomeDoArquivo,
+        linhas: linhas.length,
+        criados,
+        matriculados,
+        ignorados,
+        erros: erros.length,
+      },
+    });
 
     return {
       criados,

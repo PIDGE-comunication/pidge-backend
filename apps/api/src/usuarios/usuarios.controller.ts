@@ -73,6 +73,7 @@ export class UsuariosController {
     }),
   )
   async importar(
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
     @UploadedFile() arquivo?: Express.Multer.File,
   ): Promise<ResultadoDaImportacao> {
     if (arquivo === undefined) {
@@ -81,7 +82,11 @@ export class UsuariosController {
       );
     }
 
-    return this.importacao.importar(arquivo.originalname, arquivo.buffer);
+    return this.importacao.importar(
+      arquivo.originalname,
+      arquivo.buffer,
+      superAdmin.id,
+    );
   }
 
   /**
@@ -109,8 +114,9 @@ export class UsuariosController {
   @Post()
   async criar(
     @Body() dto: CriarUsuarioDto,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
   ): Promise<{ usuario: UsuarioDetalhado; senhaProvisoria: string }> {
-    return this.usuarios.criar(dto);
+    return this.usuarios.criar(dto, superAdmin.id);
   }
 
   @Get(':id')
@@ -124,16 +130,18 @@ export class UsuariosController {
   async atualizar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AtualizarUsuarioDto,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
   ): Promise<UsuarioDetalhado> {
-    return this.usuarios.atualizar(id, dto);
+    return this.usuarios.atualizar(id, dto, superAdmin.id);
   }
 
   @Patch(':id/credenciais')
   async atualizarCredenciais(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AtualizarCredenciaisDto,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
   ): Promise<{ usuario: UsuarioDetalhado; sessoesEncerradas: number }> {
-    return this.usuarios.atualizarCredenciais(id, dto);
+    return this.usuarios.atualizarCredenciais(id, dto, superAdmin.id);
   }
 
   @Post(':id/resetar-senha')
@@ -149,14 +157,18 @@ export class UsuariosController {
   async atualizarStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AtualizarStatusDto,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
   ): Promise<UsuarioDetalhado> {
-    return this.usuarios.atualizarStatus(id, dto);
+    return this.usuarios.atualizarStatus(id, dto, superAdmin.id);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async excluir(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
-    await this.usuarios.excluir(id);
+  async excluir(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UsuarioAtual() superAdmin: UsuarioAutenticado,
+  ): Promise<void> {
+    await this.usuarios.excluir(id, superAdmin.id);
   }
 
   @Get(':id/agenda')

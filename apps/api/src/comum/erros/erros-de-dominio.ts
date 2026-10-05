@@ -395,3 +395,21 @@ export class AutorizacaoNaoEncontrada extends ErroDeDominio {
     );
   }
 }
+
+/**
+ * 404 — notificação inexistente ou de outro usuário (§5.10). Incorporado em
+ * 05/10/2026.
+ */
+export class NotificacaoNaoEncontrada extends ErroDeDominio {
+  constructor(
+    mensagem = 'Notificação não encontrada.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'NOTIFICACAO_NAO_ENCONTRADA',
+      mensagem,
+      CODIGOS_DE_ERRO.NOTIFICACAO_NAO_ENCONTRADA,
+      detalhes,
+    );
+  }
+}

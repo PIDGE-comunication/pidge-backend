@@ -323,9 +323,8 @@ mão, ou o bug volta.
 3. **`despublicar` zera `publicadoEm`.** A §5.4 só diz "volta a `RASCUNHO`,
    limpa agendas". Manter a data faria um rascunho exibir data de publicação.
 
-Continua devendo: a §6.2 manda gravar `LogAuditoria` na publicação e o módulo de
-auditoria é da tarefa 9 — nenhuma escrita do sistema registra log ainda, então a
-publicação também não registra.
+**Quitado na tarefa 9 (05/10/2026):** a publicação grava `COMUNICADO_PUBLICADO`
+no `LogAuditoria`, na mesma transação. Ver item 17.
 
 ---
 
@@ -417,6 +416,10 @@ afeta o 6.x, que é onde o projeto está fixado.
 ---
 
 ## 13. Tarefa 6 (agenda): o que ficou devendo e o que foi decidido na hora
+
+> **Atualização de 05/10/2026 (tarefa 9):** os pontos 1 e 6 abaixo foram
+> quitados — a dispensa notifica e grava log, e o contador de não lidos parte
+> do mural. Ver item 17. Os pontos 2 a 5 continuam valendo.
 
 Feita em 05/10/2026. As três decisões de regra tomadas com o dono do projeto
 (`visao`, `NIVEL_INCOMPATIVEL` e re-dispensa) estão na **§5.8.2 da
@@ -552,6 +555,10 @@ ainda não foi decidido (ver item 12).
 
 ## 15. Tarefa 7 (conflitos): o que ficou devendo
 
+> **Atualização de 05/10/2026 (tarefa 9):** os pontos 1, 2 e 3 abaixo foram
+> quitados — as duas notificações, a rota `ciente` e o log. Ver item 17. Os
+> pontos 4 a 7 continuam valendo.
+
 Feita em 05/10/2026. As decisões de regra estão na **§5.7.1 da especificação**;
 aqui fica o que foi adiado e o que precisa de decisão.
 
@@ -600,6 +607,10 @@ aqui fica o que foi adiado e o que precisa de decisão.
 
 ## 16. Tarefa 8 (autorizações): o que ficou devendo
 
+> **Atualização de 05/10/2026 (tarefa 9):** os pontos 1 e 2 abaixo foram
+> quitados — as três notificações e o log; a decisão avisa quem solicitou e o
+> autor. Ver item 17. Os pontos 3 a 5 continuam valendo.
+
 Feita em 05/10/2026. As decisões de regra estão na **§5.6.1 da especificação**.
 
 1. **Nenhuma notificação é enviada.** A §5.6 manda notificar todos os Super
@@ -630,3 +641,76 @@ Feita em 05/10/2026. As decisões de regra estão na **§5.6.1 da especificaçã
    na hora de publicar, com `confirmarConflitos`. É o desenho da §5.6 ("não
    publica automaticamente"). Fica registrado porque o revisor pode achar que
    aprovar resolve o conflito.
+
+---
+
+## 17. Tarefa 9 (notificações, auditoria e dashboard): o que quitou e o que ficou
+
+Feita em 05/10/2026. As regras estão nas **§5.10.1 e §5.11.1 da especificação**.
+
+### O que ela quitou das tarefas anteriores
+
+| Dívida | De onde vinha | Onde está agora |
+|---|---|---|
+| `LogAuditoria` da publicação | item 10 | `ComunicadosService.publicar` |
+| Notificação e log da dispensa | item 13 | `AgendaService.dispensar` |
+| Contador de não lidos | item 13 | `ComunicadosService.naoLidos` |
+| `CONFLITO_DETECTADO` e `CONFLITO_RESOLVIDO` | item 15 | `ConflitoService.registrar` e `reavaliar` |
+| `POST /conflitos/:id/ciente` | item 15 | `ConflitoService.marcarCiente` |
+| Log da publicação forçada e da convivência | item 15 | `ConflitoService` |
+| Notificações e log das autorizações | item 16 | `AutorizacoesService` |
+
+### O que ficou
+
+1. **`Notificacao` não sabe de que entidade fala.** O model só tem
+   `linkRelativo`. `POST /conflitos/:id/ciente` acha a notificação comparando o
+   link (`/conflitos?conflito=:id`), montado em um lugar só
+   (`LINKS`, em `src/notificacoes/tipos.ts`). Funciona, mas é frágil: **mudar
+   o formato desse link faz o `ciente` parar de achar as notificações
+   antigas**. A saída limpa é uma coluna `entidadeId` em `Notificacao` —
+   mudança de schema, não pedida.
+
+2. **`COMUNICADO_OBRIGATORIO` só sai na publicação.** Três casos em que o aluno
+   ganha o item na agenda **sem** notificação: matrícula depois da publicação
+   (o hook da §2.4), edição que amplia o público de um obrigatório já
+   publicado, e edição que transforma um opcional publicado em obrigatório. A
+   §5.10 diz "publicação de obrigatório", e foi seguida à letra. **Precisa de
+   decisão** se esses casos devem avisar.
+
+3. **Editar comunicado publicado não vai para o log.** Ficou fora do conjunto
+   escolhido ("escritas sensíveis"). Mas mudar o horário ou o público de algo
+   já publicado mexe na agenda de alunos — é candidato a entrar. Acrescentar
+   é uma ação nova em `src/auditoria/acoes.ts` e uma chamada em
+   `ComunicadosService.atualizar`.
+
+4. **O log da importação fica fora de transação.** A importação são várias
+   transações, uma por lote; o log `USUARIOS_IMPORTADOS` é gravado no fim, com
+   os totais. Se o processo cair no meio, contas criadas ficam sem log. As
+   contas criadas por importação também **não** geram `USUARIO_CRIADO`
+   individual — seria um log por aluno da escola.
+
+5. **Nada expira.** Notificações lidas e logs de auditoria ficam para sempre.
+   Para a escala da escola não incomoda por anos, mas não há política de
+   retenção definida — a §10, item 6, só fala das justificativas.
+
+6. **O painel do Super Admin não mostra os comunicados dele.** O formato
+   aprovado tem fila de autorizações e conflitos, mas não `meusComunicados` —
+   e a matriz da §7 deixa o Super Admin criar e publicar. Se ele usar isso no
+   dia a dia, vai sentir falta.
+
+7. **Os textos das notificações estão no código**, em português, junto de cada
+   gatilho. Não há tabela de mensagens nem tradução. Mudar um texto é editar
+   o service que o dispara.
+
+8. **Login e logout não são auditados.** `Sessao` já guarda IP e navegador de
+   cada login ativo, mas isso some quando a sessão expira.
+
+### Para os testes
+
+Os e2e passaram a escrever em tabelas que sobrevivem à exclusão do usuário de
+teste: notificações mandadas a contas do seed (todo Super Admin recebe
+`AUTORIZACAO_SOLICITADA`) e logs que ficariam com `atorId` nulo.
+`limparDadosDeTeste`, em `test/ambiente.ts`, apaga as duas coisas — as
+notificações pelo título do comunicado, que nos testes sempre começa com
+"E2E ". **Comunicado de teste que não comece com "E2E " deixa lixo na caixa de
+entrada do Super Admin do seed.**

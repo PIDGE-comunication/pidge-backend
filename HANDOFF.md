@@ -3,8 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 8
-commitadas · próximo passo: **tarefa 9, notificações, auditoria e dashboard**
+**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 9
+commitadas · próximo passo: **tarefa 10, relatórios de participantes** (a última)
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -55,8 +55,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 432 unitários
-pnpm test:e2e                 # 313 e2e, exigem Postgres no ar
+pnpm test                     # 473 unitários
+pnpm test:e2e                 # 368 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
@@ -102,7 +102,7 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] **6b. `uploads`** *(§5.5; entrou na ordem em 17/08/2026)*
 - [x] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [x] **8. `autorizacoes` do grêmio**
-- [ ] **9. `notificacoes` + `auditoria` + `dashboard`**
+- [x] **9. `notificacoes` + `auditoria` + `dashboard`**
 - [ ] **10. Relatórios de participantes e exportações**
 
 > A §11 termina dizendo: *"Cada etapa deve sair com testes e2e das rotas do
@@ -186,13 +186,13 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] `DELETE /uploads/:id` — só órfão, por quem enviou ou pelo SA
 - [x] `GET /uploads/:id/arquivo` *(fora da §5.5 — ver §5.5.1)*
 
-### `/conflitos` (§5.7) — falta uma rota
+### `/conflitos` (§5.7) — completo
 
 - [x] `GET /conflitos` — AD/GR veem os seus; SA, todos
 - [x] `GET /conflitos/contagem`
 - [x] `GET /conflitos/:id`
 - [x] `POST /conflitos/:id/autorizar-convivencia` — só SA, `observacao` obrigatória
-- [ ] `POST /conflitos/:id/ciente` — tarefa 9, com as notificações
+- [x] `POST /conflitos/:id/ciente` — marca as notificações do conflito como lidas
 
 ### `/autorizacoes` (§5.6) — completo
 
@@ -204,14 +204,24 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] `POST /autorizacoes/:id/aprovar` — não publica
 - [x] `POST /autorizacoes/:id/recusar` — `parecer` obrigatório
 
+### `/notificacoes` (§5.10) — completo, para qualquer papel
+
+- [x] `GET /notificacoes` — `?apenasNaoLidas=`, paginado
+- [x] `GET /notificacoes/contagem`
+- [x] `PATCH /notificacoes/:id/lida`
+- [x] `POST /notificacoes/marcar-todas-lidas`
+
+### `/dashboard` e `/auditoria` (§5.11) — completo
+
+- [x] `GET /dashboard` — um formato por papel (§5.11.1)
+- [x] `GET /auditoria` — só SA
+
 ### Ainda não iniciados
 
-- [ ] `/comunicados/:id/participantes` e `/metricas` (§5.9) — tarefa 10
-- [ ] `/notificacoes` (§5.10) — tarefa 9
-- [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
+- [ ] `/comunicados/:id/participantes`, `/participantes/exportar` e `/metricas`
+      (§5.9) — tarefa 10
 
-Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
-`dashboard`, `notificacoes`.
+Não há mais módulo vazio no `AppModule`.
 
 ---
 
@@ -306,6 +316,16 @@ ele antes.
 - [x] **Editar um `REJEITADO` o devolve para `RASCUNHO`.** É a seta da §6.1,
       e o único caminho para reenviar um comunicado recusado. Até a tarefa 8
       o código o mantinha `REJEITADO`.
+- [x] **Log de auditoria é explícito e na transação, só nas escritas
+      sensíveis.** Decidido em 05/10/2026, com o catálogo na **§5.11.1**. Não
+      é interceptor genérico: cada service chama `AuditoriaService.registrar`
+      com o `tx` da escrita. O IP chega por `AsyncLocalStorage`.
+- [x] **Notificação nasce na transação do fato que a causou** (§5.10.1). A
+      decisão de autorização avisa quem solicitou e o autor; a dispensa
+      avisa a cada envio, inclusive na troca de justificativa.
+- [x] **O formato do `GET /dashboard`** foi aprovado em 05/10/2026 e está na
+      §5.11.1. `NOTIFICACAO_NAO_ENCONTRADA` (404) é o 16º código extra da
+      tabela 4.1.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
@@ -339,22 +359,17 @@ que resta, em ordem de urgência:
       **Nada disso foi feito ainda** — depende de onde o sistema vai rodar.
 - [ ] **Limpeza de upload órfão.** Arquivo enviado e nunca vinculado fica para
       sempre. Limpar por idade pede `Anexo.criadoEm`, que é mudança de schema.
-- [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
-      nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
-      existir, varrer as escritas já feitas e acrescentar o log.
-- [ ] **Autorizações devem notificação e log à tarefa 9**, e uma decisão: a
-      aprovação ou recusa é avisada a quem solicitou, ao autor do comunicado,
-      ou aos dois? Ver `docs/pendencias-tecnicas.md`, item 16.
-- [ ] **Conflitos devem notificação, log e uma rota à tarefa 9.**
-      `CONFLITO_DETECTADO`, `CONFLITO_RESOLVIDO`, o `LogAuditoria` da
-      publicação forçada e `POST /conflitos/:id/ciente`. Ver
-      `docs/pendencias-tecnicas.md`, item 15.
+- [ ] **`COMUNICADO_OBRIGATORIO` só é enviada na publicação.** Aluno
+      matriculado depois, ou alcançado por uma edição, ganha o item na agenda
+      sem ser avisado. Decidir se esses casos notificam. Item 17 das
+      pendências.
+- [ ] **Editar comunicado publicado não vai para o log de auditoria**, embora
+      mexa na agenda de alunos. Decidir se entra. Item 17.
+- [ ] **Sem política de retenção** para notificações e logs: ficam para
+      sempre. Item 17.
 - [ ] **"Fim da exibição" não arquiva sozinho.** A §6.1 prevê a transição,
       mas não há rotina agendada; comunicado vencido segue `PUBLICADO`.
       Decidir se haverá. Item 15 das pendências.
-- [ ] **A dispensa (§6.4) deve o mesmo `LogAuditoria` e a notificação
-      `DISPENSA_REGISTRADA` ao autor**, também para a tarefa 9. Ver
-      `docs/pendencias-tecnicas.md`, item 13.
 
 O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
 indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
@@ -436,33 +451,52 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 9: `notificacoes` + `auditoria` + `dashboard` (§5.10 e §5.11).** É a
-maior das que faltam, porque além dos três módulos ela precisa **voltar nas
-escritas já feitas** e ligar o que ficou devendo. A lista completa:
+**Tarefa 10: relatórios de participantes e exportações (§5.9).** É a última da
+§11. Três rotas, todas sob `/comunicados/:id`:
 
-| O que falta | Onde ligar | Pendência |
+| Rota | Acesso | O que faz |
 |---|---|---|
-| `COMUNICADO_OBRIGATORIO` aos alunos do segmento | `ComunicadosService.publicar` | — |
-| `DISPENSA_REGISTRADA` ao autor | `AgendaService.dispensar` | item 13 |
-| `CONFLITO_DETECTADO` ao autor de A | `ConflitoService.registrar` | item 15 |
-| `CONFLITO_RESOLVIDO` aos dois autores | `ConflitoService.reavaliar` | item 15 |
-| `AUTORIZACAO_SOLICITADA` a todos os SA | `AutorizacoesService.solicitar` | item 16 |
-| `AUTORIZACAO_APROVADA` / `_RECUSADA` ao grêmio | `AutorizacoesService.revisar` | item 16 |
-| `POST /conflitos/:id/ciente` | `ConflitosController` | item 15 |
-| `LogAuditoria` em toda escrita sensível | publicação, dispensa, conflito, autorização, contas | itens 10, 13, 15, 16 |
+| `GET /participantes` | autor / SA | lista paginada de alunos com `status`, `justificativa`, `lidoEm` |
+| `GET /participantes/exportar` | autor / SA | CSV/XLSX da mesma lista |
+| `GET /metricas` | AD/GR/SA | `alcance`, `confirmados`, `dispensados`, `lidos`, `taxaLeitura`, `quebraPorTurma` |
 
-Decisões que a tarefa 9 vai pedir, já levantadas:
+O que já existe e deve ser reusado:
 
-- A decisão de uma autorização é avisada a quem solicitou, ao autor, ou aos
-  dois? (item 16)
-- Trocar a justificativa de uma dispensa notifica o autor de novo? (item 13)
-- O contador de não lidos do dashboard **não pode contar só `ItemAgenda`**:
-  comunicado que o aluno nunca abriu não tem linha. (item 13)
-- Notificações são por polling de `/notificacoes/contagem` a cada 60s (§10,
-  item 4); SSE e WebSocket estão fora do escopo.
+- **`exceljs` e `csv-parse` já são dependências** (a importação os usa), e
+  `PlanilhaService` já lê os dois formatos.
+- **A justificativa é o dado mais sensível do sistema** (§5.9 e §10, item 6):
+  só o autor e o Super Admin a leem. `ComunicadoPolicyService.garantirPodeEditar`
+  é exatamente essa regra de posse.
+- **O público de um comunicado** vem de `SegmentacaoService.filtroDeMatriculas`.
+  Aluno do público que nunca abriu um informativo **não tem `ItemAgenda`** —
+  a lista de participantes precisa partir das matrículas, não dos itens, pelo
+  mesmo motivo do contador de não lidos (item 17 das pendências).
+- A notificação `DISPENSA_REGISTRADA` já aponta para
+  `/comunicados/:id/participantes`.
 
-Todos os ganchos acima já rodam dentro de transação, então a notificação e o
-log entram na mesma transação da escrita que os causa.
+### O que a tarefa 9 deixou pronto
+
+Três módulos: `src/notificacoes/`, `src/auditoria/` e `src/dashboard/`. Os dois
+primeiros são `@Global`. O que vale saber antes de mexer:
+
+- **Notificar e auditar são chamadas explícitas, com o `tx` da escrita.**
+  `notificacoes.notificar(destinatarios, conteudo, tx)` e
+  `auditoria.registrar(evento, tx)`. Não passe sem o `tx`: fora da transação,
+  uma escrita desfeita deixaria notificação e log de algo que não aconteceu.
+- **Ação de auditoria nova** entra primeiro em `src/auditoria/acoes.ts` — o
+  filtro de `GET /auditoria` valida contra essa lista — e na tabela da §5.11.1.
+- **Nunca ponha senha, hash, token ou justificativa em payload de log.** Há
+  teste que varre os logs procurando por isso.
+- **O IP do log vem de `AsyncLocalStorage`**, aberto por um middleware em toda
+  rota (`ContextoDaRequisicaoMiddleware`, registrado no `AppModule`).
+- **Os links das notificações estão em um lugar só**: `LINKS`, em
+  `src/notificacoes/tipos.ts`. O do conflito é também a chave que o
+  `POST /conflitos/:id/ciente` usa — não mude o formato sem ler o item 17.
+- **O dashboard não tem regra própria**: cada número vem do service dono do
+  assunto, com o escopo dele. Para acrescentar um contador, exponha-o no
+  service certo e some aqui.
+- **Comunicado de teste tem de começar com "E2E "**: é por esse prefixo que a
+  limpeza dos e2e acha as notificações mandadas a contas do seed.
 
 ### O que a tarefa 8 deixou pronto
 

@@ -13,7 +13,8 @@ import { SegmentacaoModule } from '../comunicados/segmentacao.module';
   imports: [SegmentacaoModule],
   controllers: [AgendaController, AgendaDoComunicadoController],
   providers: [FanOutService, AgendaService],
-  // Consumido pela publicação (§6.2) e pelo cadastro de aluno novo (§2.4).
-  exports: [FanOutService],
+  // O fan-out é consumido pela publicação (§6.2) e pelo cadastro de aluno novo
+  // (§2.4); a agenda, pelo painel do aluno (§5.11).
+  exports: [FanOutService, AgendaService],
 })
 export class AgendaModule {}

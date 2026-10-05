@@ -5,6 +5,7 @@ import { DispensaDto } from './dto/dispensa.dto';
 import { ListarAgendaDto } from './dto/listar-agenda.dto';
 import { EventoDoCalendario, montarCalendario } from './icalendar';
 import type { ItemDaAgenda } from './tipos';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { ComunicadoPolicyService } from '../comunicados/comunicado-policy.service';
 import {
@@ -15,6 +16,8 @@ import {
 } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { LINKS } from '../notificacoes/tipos';
 
 const TAMANHO_MINIMO_DA_JUSTIFICATIVA = 10;
 const QUANTOS_PROXIMOS = 5;
@@ -54,6 +57,8 @@ const ORDEM_DO_EVENTO = [
 ] satisfies Prisma.ItemAgendaOrderByWithRelationInput[];
 
 interface ComunicadoDaAgenda {
+  titulo: string;
+  autorId: string;
   nivel: NivelObrig;
   inicioEvento: Date | null;
 }
@@ -71,6 +76,8 @@ export class AgendaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly politica: ComunicadoPolicyService,
+    private readonly notificacoes: NotificacoesService,
+    private readonly auditoria: AuditoriaService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -237,8 +244,9 @@ export class AgendaService {
    * Dispensar o que já está dispensado troca a justificativa e mantém a data
    * da primeira dispensa (decidido em 05/10/2026).
    *
-   * A notificação `DISPENSA_REGISTRADA` e o `LogAuditoria` que a §6.4 pede são
-   * da tarefa 9. Ver docs/pendencias-tecnicas.md, item 13.
+   * O autor do comunicado é notificado a cada envio — inclusive na troca de
+   * justificativa (decidido em 05/10/2026) — e a dispensa vai para o
+   * `LogAuditoria`, tudo na mesma transação (§6.4).
    */
   async dispensar(
     comunicadoId: string,
@@ -282,16 +290,45 @@ export class AgendaService {
     // O `create` cobre o aluno que está no público e ficou sem o item do
     // fan-out — conta reativada depois da publicação, por exemplo. Ele já
     // passou por `garantirPodeVer`, então pela §2.4 o item devia existir.
-    return this.prisma.itemAgenda.upsert({
-      where: chave,
-      create: {
-        alunoId: usuario.id,
-        comunicadoId,
-        automatico: true,
-        ...dispensa,
-      },
-      update: dispensa,
-      select: SELECAO_DE_ITEM,
+    return this.prisma.$transaction(async (tx) => {
+      const item = await tx.itemAgenda.upsert({
+        where: chave,
+        create: {
+          alunoId: usuario.id,
+          comunicadoId,
+          automatico: true,
+          ...dispensa,
+        },
+        update: dispensa,
+        select: SELECAO_DE_ITEM,
+      });
+
+      await this.notificacoes.notificar(
+        [comunicado.autorId],
+        {
+          tipo: 'DISPENSA_REGISTRADA',
+          titulo: 'Dispensa registrada',
+          mensagem: `${usuario.nome} justificou a ausência em "${comunicado.titulo}".`,
+          linkRelativo: LINKS.participantes(comunicadoId),
+        },
+        tx,
+      );
+
+      // A justificativa não vai para o log: só o autor e o Super Admin a
+      // leem (§10, item 6), e ela já está no item.
+      await this.auditoria.registrar(
+        {
+          acao: 'DISPENSA_REGISTRADA',
+          entidade: 'ItemAgenda',
+          entidadeId: item.id,
+          atorId: usuario.id,
+          antes: { status: atual?.status ?? null },
+          depois: { status: StatusItemAgenda.DISPENSADO, comunicadoId },
+        },
+        tx,
+      );
+
+      return item;
     });
   }
 
@@ -302,17 +339,41 @@ export class AgendaService {
   ): Promise<void> {
     await this.carregarComunicado(comunicadoId, usuario);
 
-    await this.prisma.itemAgenda.updateMany({
+    const dispensado = await this.prisma.itemAgenda.findFirst({
       where: {
         alunoId: usuario.id,
         comunicadoId,
         status: StatusItemAgenda.DISPENSADO,
       },
-      data: {
-        status: StatusItemAgenda.CONFIRMADO,
-        justificativa: null,
-        dispensadoEm: null,
-      },
+      select: { id: true },
+    });
+
+    // Sem dispensa não há o que cancelar nem o que registrar.
+    if (dispensado === null) {
+      return;
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.itemAgenda.update({
+        where: { id: dispensado.id },
+        data: {
+          status: StatusItemAgenda.CONFIRMADO,
+          justificativa: null,
+          dispensadoEm: null,
+        },
+      });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'DISPENSA_CANCELADA',
+          entidade: 'ItemAgenda',
+          entidadeId: dispensado.id,
+          atorId: usuario.id,
+          antes: { status: StatusItemAgenda.DISPENSADO },
+          depois: { status: StatusItemAgenda.CONFIRMADO, comunicadoId },
+        },
+        tx,
+      );
     });
   }
 
@@ -366,6 +427,7 @@ export class AgendaService {
     const comunicado = await this.prisma.comunicado.findFirst({
       where: { id, deletadoEm: null },
       select: {
+        titulo: true,
         autorId: true,
         status: true,
         nivel: true,

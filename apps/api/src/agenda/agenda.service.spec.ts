@@ -7,6 +7,7 @@ import {
 
 import { AgendaService } from './agenda.service';
 import { ListarAgendaDto } from './dto/listar-agenda.dto';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { ComunicadoPolicyService } from '../comunicados/comunicado-policy.service';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
 
 const AGORA = new Date('2026-09-01T12:00:00.000Z');
 const ANTES = new Date('2026-08-20T09:00:00.000Z');
@@ -41,6 +43,7 @@ const NA_AGENDA = { OR: [{ automatico: true }, { marcadoEm: { not: null } }] };
 
 function comunicado(nivel: NivelObrig, inicioEvento: Date | null = AGORA) {
   return {
+    titulo: 'Simulado',
     autorId: 'uuid-autor',
     status: StatusComunicado.PUBLICADO,
     nivel,
@@ -81,20 +84,32 @@ function montar(nivel: NivelObrig = NivelObrig.OPCIONAL, inicioEvento?: Date | n
     itemAgenda: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn().mockResolvedValue(null),
       upsert: jest.fn().mockResolvedValue(item()),
       update: jest.fn().mockResolvedValue(item()),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    // A transação recebe o próprio cliente falso: o que interessa aqui é o
+    // que foi escrito, não o isolamento.
+    $transaction: jest.fn(),
   };
+  prisma.$transaction.mockImplementation(
+    (acao: (tx: typeof prisma) => Promise<unknown>) => acao(prisma),
+  );
+
   const politica = { garantirPodeVer: jest.fn().mockResolvedValue(undefined) };
+  const notificacoes = { notificar: jest.fn().mockResolvedValue(1) };
+  const auditoria = { registrar: jest.fn().mockResolvedValue(undefined) };
 
   const servico = new AgendaService(
     prisma as unknown as PrismaService,
     politica as unknown as ComunicadoPolicyService,
+    notificacoes as unknown as NotificacoesService,
+    auditoria as unknown as AuditoriaService,
     { agora: () => AGORA } as RelogioService,
   );
 
-  return { servico, prisma, politica };
+  return { servico, prisma, politica, notificacoes, auditoria };
 }
 
 describe('AgendaService — leitura da agenda', () => {
@@ -333,6 +348,73 @@ describe('AgendaService.dispensar', () => {
     );
   });
 
+  it('avisa o autor do comunicado e grava o log, sem a justificativa', async () => {
+    const { servico, prisma, notificacoes, auditoria } = montar(
+      NivelObrig.OBRIGATORIO,
+    );
+    prisma.itemAgenda.upsert.mockResolvedValue(item({ id: 'uuid-item' }));
+
+    await servico.dispensar(
+      COMUNICADO,
+      { justificativa: 'Consulta médica' },
+      ALUNO,
+    );
+
+    expect(notificacoes.notificar).toHaveBeenCalledWith(
+      ['uuid-autor'],
+      {
+        tipo: 'DISPENSA_REGISTRADA',
+        titulo: 'Dispensa registrada',
+        mensagem: 'Aluno justificou a ausência em "Simulado".',
+        linkRelativo: `/comunicados/${COMUNICADO}/participantes`,
+      },
+      prisma,
+    );
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      {
+        acao: 'DISPENSA_REGISTRADA',
+        entidade: 'ItemAgenda',
+        entidadeId: 'uuid-item',
+        atorId: ALUNO.id,
+        antes: { status: null },
+        depois: {
+          status: StatusItemAgenda.DISPENSADO,
+          comunicadoId: COMUNICADO,
+        },
+      },
+      prisma,
+    );
+    expect(JSON.stringify(auditoria.registrar.mock.calls)).not.toContain(
+      'Consulta médica',
+    );
+  });
+
+  it('trocar a justificativa avisa o autor de novo', async () => {
+    const { servico, prisma, notificacoes } = montar(NivelObrig.OBRIGATORIO);
+    prisma.itemAgenda.findUnique.mockResolvedValue({
+      status: StatusItemAgenda.DISPENSADO,
+      dispensadoEm: ANTES,
+    });
+
+    await servico.dispensar(
+      COMUNICADO,
+      { justificativa: 'Viagem com a família' },
+      ALUNO,
+    );
+
+    expect(notificacoes.notificar).toHaveBeenCalledTimes(1);
+  });
+
+  it('justificativa recusada não avisa nem registra', async () => {
+    const { servico, notificacoes, auditoria } = montar(NivelObrig.OBRIGATORIO);
+
+    await expect(
+      servico.dispensar(COMUNICADO, { justificativa: 'curta' }, ALUNO),
+    ).rejects.toThrow(JustificativaObrigatoria);
+    expect(notificacoes.notificar).not.toHaveBeenCalled();
+    expect(auditoria.registrar).not.toHaveBeenCalled();
+  });
+
   it('dispensar de novo troca a justificativa e mantém a data original', async () => {
     const { servico, prisma } = montar(NivelObrig.OBRIGATORIO);
     prisma.itemAgenda.findUnique.mockResolvedValue({
@@ -393,23 +475,45 @@ describe('AgendaService.dispensar', () => {
 });
 
 describe('AgendaService.cancelarDispensa', () => {
-  it('volta a CONFIRMADO e limpa justificativa e data', async () => {
-    const { servico, prisma } = montar(NivelObrig.OBRIGATORIO);
+  it('volta a CONFIRMADO, limpa justificativa e data, e grava o log', async () => {
+    const { servico, prisma, auditoria } = montar(NivelObrig.OBRIGATORIO);
+    prisma.itemAgenda.findFirst.mockResolvedValue({ id: 'uuid-item' });
 
     await servico.cancelarDispensa(COMUNICADO, ALUNO);
 
-    expect(prisma.itemAgenda.updateMany).toHaveBeenCalledWith({
+    expect(prisma.itemAgenda.findFirst).toHaveBeenCalledWith({
       where: {
         alunoId: ALUNO.id,
         comunicadoId: COMUNICADO,
         status: StatusItemAgenda.DISPENSADO,
       },
+      select: { id: true },
+    });
+    expect(prisma.itemAgenda.update).toHaveBeenCalledWith({
+      where: { id: 'uuid-item' },
       data: {
         status: StatusItemAgenda.CONFIRMADO,
         justificativa: null,
         dispensadoEm: null,
       },
     });
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: 'DISPENSA_CANCELADA',
+        entidadeId: 'uuid-item',
+        atorId: ALUNO.id,
+      }),
+      prisma,
+    );
+  });
+
+  it('sem dispensa, não escreve nem registra nada', async () => {
+    const { servico, prisma, auditoria } = montar(NivelObrig.OBRIGATORIO);
+
+    await servico.cancelarDispensa(COMUNICADO, ALUNO);
+
+    expect(prisma.itemAgenda.update).not.toHaveBeenCalled();
+    expect(auditoria.registrar).not.toHaveBeenCalled();
   });
 });
 

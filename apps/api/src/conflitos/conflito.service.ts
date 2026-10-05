@@ -25,6 +25,7 @@ import type {
   SegmentoEmComum,
 } from './tipos';
 import { AnosLetivosService } from '../anos-letivos/anos-letivos.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { SegmentacaoService, Segmento } from '../comunicados/segmentacao.service';
 import {
@@ -37,6 +38,8 @@ import {
 import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { LINKS } from '../notificacoes/tipos';
 
 /** Cliente do Prisma dentro ou fora de transação, como no fan-out. */
 type Cliente = Prisma.TransactionClient;
@@ -110,8 +113,8 @@ type ComunicadoCarregado = ConflitoCarregado['comunicadoA'];
  * rota para resolver um: a resolução é consequência de editar, despublicar,
  * arquivar ou excluir um dos dois comunicados, e quem a percebe é `reavaliar`.
  *
- * As notificações `CONFLITO_DETECTADO` e `CONFLITO_RESOLVIDO` e o
- * `LogAuditoria` são da tarefa 9. Ver docs/pendencias-tecnicas.md, item 15.
+ * Registrar notifica `CONFLITO_DETECTADO` e grava `LogAuditoria`; resolver
+ * notifica `CONFLITO_RESOLVIDO`. Tudo na transação de quem publica ou edita.
  */
 @Injectable()
 export class ConflitoService {
@@ -119,6 +122,8 @@ export class ConflitoService {
     private readonly prisma: PrismaService,
     private readonly segmentacao: SegmentacaoService,
     private readonly anosLetivos: AnosLetivosService,
+    private readonly notificacoes: NotificacoesService,
+    private readonly auditoria: AuditoriaService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -326,13 +331,27 @@ export class ConflitoService {
    *
    * O par é único no banco, então um conflito `RESOLVIDO` que volta a existir
    * reaproveita a linha: volta a `PENDENTE`, com a data de agora.
+   *
+   * Cada conflito registrado vai para o `LogAuditoria` e avisa o autor de A
+   * (`CONFLITO_DETECTADO`) — a não ser que ele seja o próprio `atorId`, que
+   * acabou de confirmar o conflito no aviso e não precisa ser avisado dele.
    */
   async registrar(
     comunicadoId: string,
     confirmados: ConflitoPotencial[],
+    atorId: string,
     tx: Cliente,
   ): Promise<void> {
+    if (confirmados.length === 0) {
+      return;
+    }
+
     const agora = this.relogio.agora();
+
+    const porCima = await tx.comunicado.findUniqueOrThrow({
+      where: { id: comunicadoId },
+      select: { titulo: true },
+    });
 
     for (const potencial of confirmados) {
       const anterior = await tx.conflito.findFirst({
@@ -340,30 +359,59 @@ export class ConflitoService {
         select: { id: true },
       });
 
-      if (anterior === null) {
-        await tx.conflito.create({
-          data: {
+      const conflito =
+        anterior === null
+          ? await tx.conflito.create({
+              data: {
+                comunicadoAId: potencial.comunicadoId,
+                comunicadoBId: comunicadoId,
+                status: StatusConflito.PENDENTE,
+                alunosAfetados: potencial.alunosAfetados,
+                detectadoEm: agora,
+              },
+              select: { id: true },
+            })
+          : await tx.conflito.update({
+              where: { id: anterior.id },
+              data: {
+                status: StatusConflito.PENDENTE,
+                alunosAfetados: potencial.alunosAfetados,
+                detectadoEm: agora,
+                resolvidoEm: null,
+                resolvidoPorId: null,
+                observacao: null,
+              },
+              select: { id: true },
+            });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'CONFLITO_REGISTRADO',
+          entidade: 'Conflito',
+          entidadeId: conflito.id,
+          atorId,
+          depois: {
             comunicadoAId: potencial.comunicadoId,
             comunicadoBId: comunicadoId,
-            status: StatusConflito.PENDENTE,
             alunosAfetados: potencial.alunosAfetados,
-            detectadoEm: agora,
+            minutosSobrepostos: potencial.minutosSobrepostos,
           },
-        });
-        continue;
-      }
-
-      await tx.conflito.update({
-        where: { id: anterior.id },
-        data: {
-          status: StatusConflito.PENDENTE,
-          alunosAfetados: potencial.alunosAfetados,
-          detectadoEm: agora,
-          resolvidoEm: null,
-          resolvidoPorId: null,
-          observacao: null,
         },
-      });
+        tx,
+      );
+
+      if (potencial.autor.id !== atorId) {
+        await this.notificacoes.notificar(
+          [potencial.autor.id],
+          {
+            tipo: 'CONFLITO_DETECTADO',
+            titulo: 'Conflito de agenda',
+            mensagem: `"${porCima.titulo}" foi publicado no mesmo horário de "${potencial.titulo}".`,
+            linkRelativo: LINKS.conflito(conflito.id),
+          },
+          tx,
+        );
+      }
     }
   }
 
@@ -411,6 +459,18 @@ export class ConflitoService {
               resolvidoPorId: atorId,
             },
           });
+
+          await this.notificacoes.notificar(
+            [a.autor.id, b.autor.id],
+            {
+              tipo: 'CONFLITO_RESOLVIDO',
+              titulo: 'Conflito resolvido',
+              mensagem: `"${a.titulo}" e "${b.titulo}" não disputam mais o mesmo horário.`,
+              linkRelativo: LINKS.conflito(conflito.id),
+            },
+            tx,
+          );
+
           resolvidos += 1;
         }
         continue;
@@ -548,18 +608,71 @@ export class ConflitoService {
       );
     }
 
-    const atualizado = await this.prisma.conflito.update({
-      where: { id },
-      data: {
-        status: StatusConflito.CONVIVENCIA_AUTORIZADA,
-        observacao: dto.observacao,
-        resolvidoPorId: superAdmin.id,
-        resolvidoEm: this.relogio.agora(),
-      },
-      select: SELECAO_DE_CONFLITO,
+    const atualizado = await this.prisma.$transaction(async (tx) => {
+      const autorizado = await tx.conflito.update({
+        where: { id },
+        data: {
+          status: StatusConflito.CONVIVENCIA_AUTORIZADA,
+          observacao: dto.observacao,
+          resolvidoPorId: superAdmin.id,
+          resolvidoEm: this.relogio.agora(),
+        },
+        select: SELECAO_DE_CONFLITO,
+      });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'CONFLITO_CONVIVENCIA_AUTORIZADA',
+          entidade: 'Conflito',
+          entidadeId: id,
+          atorId: superAdmin.id,
+          antes: { status: conflito.status },
+          depois: {
+            status: StatusConflito.CONVIVENCIA_AUTORIZADA,
+            observacao: dto.observacao,
+          },
+        },
+        tx,
+      );
+
+      return autorizado;
     });
 
     return this.paraResposta(atualizado);
+  }
+
+  /**
+   * `POST /conflitos/:id/ciente` — o autor diz que viu; o conflito segue como
+   * está (§5.7). O que muda é a notificação: as que o usuário tem sobre este
+   * conflito passam a lidas.
+   *
+   * Só para os dois autores. O Super Admin que não é autor de nenhum dos dois
+   * não recebeu notificação deste conflito e não tem de que estar ciente.
+   */
+  async marcarCiente(id: string, usuario: UsuarioAutenticado): Promise<void> {
+    const conflito = await this.prisma.conflito.findUnique({
+      where: { id },
+      select: {
+        comunicadoA: { select: { autorId: true } },
+        comunicadoB: { select: { autorId: true } },
+      },
+    });
+
+    if (conflito === null) {
+      throw new ConflitoNaoEncontrado();
+    }
+
+    const envolvido =
+      conflito.comunicadoA.autorId === usuario.id ||
+      conflito.comunicadoB.autorId === usuario.id;
+
+    if (!envolvido) {
+      throw new SemPermissao(
+        'Só os autores dos dois comunicados podem marcar ciência deste conflito.',
+      );
+    }
+
+    await this.notificacoes.marcarLidasPorLink(usuario.id, LINKS.conflito(id));
   }
 
   // --- apoio -----------------------------------------------------------------

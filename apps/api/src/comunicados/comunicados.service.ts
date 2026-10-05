@@ -19,6 +19,7 @@ import { SegmentoDto } from './dto/segmento.dto';
 import { SegmentacaoService, Segmento } from './segmentacao.service';
 import { ComunicadoDetalhado, ComunicadoResumido } from './tipos';
 import { FanOutService } from '../agenda/fan-out.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AnosLetivosService } from '../anos-letivos/anos-letivos.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import {
@@ -32,6 +33,8 @@ import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada'
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { ConflitoService } from '../conflitos/conflito.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { LINKS } from '../notificacoes/tipos';
 
 const SELECAO_DE_SEGMENTOS = {
   select: {
@@ -74,6 +77,8 @@ export class ComunicadosService {
     private readonly anosLetivos: AnosLetivosService,
     private readonly fanOut: FanOutService,
     private readonly conflitos: ConflitoService,
+    private readonly notificacoes: NotificacoesService,
+    private readonly auditoria: AuditoriaService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -108,6 +113,47 @@ export class ComunicadosService {
     );
 
     return paginar(dados, total, filtros.page, filtros.limite);
+  }
+
+  /**
+   * Os comunicados do mural do aluno que ele ainda não abriu, do mais recente
+   * para o mais antigo. É o "não lidos" do painel (§5.11).
+   *
+   * Parte do mural, e não de `ItemAgenda`: comunicado que o aluno nunca abriu
+   * só tem item se for obrigatório. "Não lido" é o que está no mural e não
+   * tem item com `lidoEm`.
+   */
+  async naoLidos(
+    aluno: UsuarioAutenticado,
+    limite: number,
+  ): Promise<{ total: number; dados: ComunicadoResumido[] }> {
+    const where: Prisma.ComunicadoWhereInput = {
+      ...(await this.restringirParaAluno({ deletadoEm: null }, aluno.id)),
+      itensAgenda: { none: { alunoId: aluno.id, lidoEm: { not: null } } },
+    };
+
+    const [registros, total] = await this.prisma.$transaction([
+      this.prisma.comunicado.findMany({
+        where,
+        select: {
+          ...CAMPOS_BASE,
+          autor: AUTOR,
+          segmentos: SELECAO_DE_SEGMENTOS,
+          _count: { select: { anexos: true } },
+        },
+        orderBy: { publicadoEm: 'desc' },
+        take: limite,
+      }),
+      this.prisma.comunicado.count({ where }),
+    ]);
+
+    return {
+      total,
+      dados: registros.map(({ _count, ...comunicado }) => ({
+        ...comunicado,
+        totalDeAnexos: _count.anexos,
+      })),
+    };
   }
 
   async buscar(
@@ -287,7 +333,7 @@ export class ComunicadosService {
       }
 
       if (conflitosConfirmados !== null) {
-        await this.conflitos.registrar(id, conflitosConfirmados, tx);
+        await this.conflitos.registrar(id, conflitosConfirmados, usuario.id, tx);
         // Depois do registro: resolve o que a edição desfez e atualiza o
         // alcance do que continua valendo (§6.3).
         await this.conflitos.reavaliar(id, usuario.id, tx);
@@ -300,8 +346,8 @@ export class ComunicadosService {
   /**
    * `POST /comunicados/:id/publicar` — o fluxo da §6.2.
    *
-   * A notificação `CONFLITO_DETECTADO` e o `LogAuditoria` do passo 4c são da
-   * tarefa 9.
+   * O passo 4c inteiro roda em uma transação: status, agenda, conflitos, as
+   * notificações e o `LogAuditoria`.
    */
   async publicar(
     id: string,
@@ -337,7 +383,40 @@ export class ComunicadosService {
       });
 
       await this.fanOut.sincronizar({ id, nivel: atual.nivel }, publicoAlvo, tx);
-      await this.conflitos.registrar(id, conflitosConfirmados, tx);
+      await this.conflitos.registrar(id, conflitosConfirmados, usuario.id, tx);
+
+      if (atual.nivel === NivelObrig.OBRIGATORIO) {
+        await this.notificacoes.notificar(
+          publicoAlvo,
+          {
+            tipo: 'COMUNICADO_OBRIGATORIO',
+            titulo: 'Novo comunicado obrigatório',
+            mensagem: `"${atual.titulo}" entrou na sua agenda.`,
+            linkRelativo: LINKS.comunicado(id),
+          },
+          tx,
+        );
+      }
+
+      await this.auditoria.registrar(
+        {
+          acao: 'COMUNICADO_PUBLICADO',
+          entidade: 'Comunicado',
+          entidadeId: id,
+          atorId: usuario.id,
+          antes: { status: atual.status },
+          depois: {
+            status: StatusComunicado.PUBLICADO,
+            nivel: atual.nivel,
+            alcance: publicoAlvo.length,
+            // Publicação forçada: os conflitos que o autor confirmou.
+            conflitosConfirmados: conflitosConfirmados.map(
+              (conflito) => conflito.comunicadoId,
+            ),
+          },
+        },
+        tx,
+      );
     });
 
     return this.buscar(id, usuario);
@@ -371,6 +450,14 @@ export class ComunicadosService {
 
       await this.fanOut.limpar(id, tx);
       await this.conflitos.reavaliar(id, usuario.id, tx);
+      await this.auditarMudancaDeStatus(
+        'COMUNICADO_DESPUBLICADO',
+        id,
+        usuario.id,
+        atual.status,
+        StatusComunicado.RASCUNHO,
+        tx,
+      );
     });
 
     return this.buscar(id, usuario);
@@ -399,6 +486,14 @@ export class ComunicadosService {
       });
 
       await this.conflitos.reavaliar(id, usuario.id, tx);
+      await this.auditarMudancaDeStatus(
+        'COMUNICADO_ARQUIVADO',
+        id,
+        usuario.id,
+        atual.status,
+        StatusComunicado.ARQUIVADO,
+        tx,
+      );
     });
 
     return this.buscar(id, usuario);
@@ -432,6 +527,17 @@ export class ComunicadosService {
         where: { comunicadoId: id, status: StatusSolicitacao.PENDENTE },
         data: { status: StatusSolicitacao.CANCELADA },
       });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'COMUNICADO_EXCLUIDO',
+          entidade: 'Comunicado',
+          entidadeId: id,
+          atorId: usuario.id,
+          antes: { status: atual.status, titulo: atual.titulo },
+        },
+        tx,
+      );
     });
   }
 
@@ -478,7 +584,29 @@ export class ComunicadosService {
     return this.buscar(copia.id, usuario);
   }
 
+  private async auditarMudancaDeStatus(
+    acao: 'COMUNICADO_DESPUBLICADO' | 'COMUNICADO_ARQUIVADO',
+    id: string,
+    atorId: string,
+    de: StatusComunicado,
+    para: StatusComunicado,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.auditoria.registrar(
+      {
+        acao,
+        entidade: 'Comunicado',
+        entidadeId: id,
+        atorId,
+        antes: { status: de },
+        depois: { status: para },
+      },
+      tx,
+    );
+  }
+
   private async carregarParaEscrita(id: string): Promise<{
+    titulo: string;
     autorId: string;
     status: StatusComunicado;
     nivel: NivelObrig;
@@ -492,6 +620,7 @@ export class ComunicadosService {
     const comunicado = await this.prisma.comunicado.findFirst({
       where: { id, deletadoEm: null },
       select: {
+        titulo: true,
         autorId: true,
         status: true,
         nivel: true,

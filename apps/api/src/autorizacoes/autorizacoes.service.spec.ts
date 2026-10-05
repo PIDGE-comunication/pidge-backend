@@ -6,6 +6,7 @@ import {
 
 import { AutorizacoesService } from './autorizacoes.service';
 import { ListarAutorizacoesDto } from './dto/autorizacao.dto';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { ComunicadoStateService } from '../comunicados/comunicado-state.service';
 import { ComunicadosService } from '../comunicados/comunicados.service';
@@ -19,6 +20,7 @@ import {
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { ConflitoService } from '../conflitos/conflito.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
 
 const AGORA = new Date('2026-09-01T12:00:00.000Z');
 const COMUNICADO = 'uuid-comunicado';
@@ -42,6 +44,7 @@ const SA = usuario(Papel.SUPER_ADMIN, 'uuid-sa');
 function montar() {
   const tx = {
     comunicado: { update: jest.fn().mockResolvedValue({}) },
+    usuario: { findMany: jest.fn().mockResolvedValue([{ id: 'uuid-sa' }, { id: 'uuid-sa-2' }]) },
     solicitacaoAutorizacao: {
       create: jest.fn().mockResolvedValue({ id: SOLICITACAO }),
       update: jest.fn().mockResolvedValue({ id: SOLICITACAO }),
@@ -64,20 +67,25 @@ function montar() {
 
   const comunicados = { buscar: jest.fn().mockResolvedValue({ id: COMUNICADO }) };
   const conflitos = { detectarNovos: jest.fn().mockResolvedValue([]) };
+  const notificacoes = { notificar: jest.fn().mockResolvedValue(1) };
+  const auditoria = { registrar: jest.fn().mockResolvedValue(undefined) };
 
   const servico = new AutorizacoesService(
     prisma as unknown as PrismaService,
     new ComunicadoStateService(),
     comunicados as unknown as ComunicadosService,
     conflitos as unknown as ConflitoService,
+    notificacoes as unknown as NotificacoesService,
+    auditoria as unknown as AuditoriaService,
     { agora: () => AGORA } as RelogioService,
   );
 
-  return { servico, prisma, tx, comunicados, conflitos };
+  return { servico, prisma, tx, comunicados, conflitos, notificacoes, auditoria };
 }
 
 describe('AutorizacoesService.solicitar', () => {
   const rascunhoDo = (papel: Papel, status = StatusComunicado.RASCUNHO) => ({
+    titulo: 'Festa junina',
     status,
     autor: { papel },
   });
@@ -102,6 +110,37 @@ describe('AutorizacoesService.solicitar', () => {
           solicitadoEm: AGORA,
         },
       }),
+    );
+  });
+
+  it('avisa todos os Super Admins ativos e grava o log', async () => {
+    const { servico, prisma, tx, notificacoes, auditoria } = montar();
+    prisma.comunicado.findFirst.mockResolvedValue(rascunhoDo(Papel.GREMIO));
+
+    await servico.solicitar(COMUNICADO, GREMIO);
+
+    expect(tx.usuario.findMany).toHaveBeenCalledWith({
+      where: { papel: Papel.SUPER_ADMIN, ativo: true, deletadoEm: null },
+      select: { id: true },
+    });
+    expect(notificacoes.notificar).toHaveBeenCalledWith(
+      ['uuid-sa', 'uuid-sa-2'],
+      {
+        tipo: 'AUTORIZACAO_SOLICITADA',
+        titulo: 'Autorização solicitada',
+        mensagem: 'Fulano pediu autorização para publicar "Festa junina".',
+        linkRelativo: `/autorizacoes/${SOLICITACAO}`,
+      },
+      tx,
+    );
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: 'AUTORIZACAO_SOLICITADA',
+        entidade: 'SolicitacaoAutorizacao',
+        entidadeId: SOLICITACAO,
+        atorId: GREMIO.id,
+      }),
+      tx,
     );
   });
 
@@ -165,6 +204,23 @@ describe('AutorizacoesService.cancelar', () => {
     });
   });
 
+  it('o cancelamento vai para o log e não avisa ninguém', async () => {
+    const { servico, prisma, tx, notificacoes, auditoria } = montar();
+    prisma.comunicado.findFirst.mockResolvedValue(aguardando(GREMIO.id));
+
+    await servico.cancelar(COMUNICADO, GREMIO);
+
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: 'AUTORIZACAO_CANCELADA',
+        entidadeId: SOLICITACAO,
+        atorId: GREMIO.id,
+      }),
+      tx,
+    );
+    expect(notificacoes.notificar).not.toHaveBeenCalled();
+  });
+
   it('outro membro do grêmio recebe NAO_E_AUTOR', async () => {
     const { servico, prisma, tx } = montar();
     prisma.comunicado.findFirst.mockResolvedValue(aguardando(GREMIO.id));
@@ -198,7 +254,12 @@ describe('AutorizacoesService — revisão', () => {
   ) => ({
     status,
     comunicadoId: COMUNICADO,
-    comunicado: { status: doComunicado },
+    solicitanteId: OUTRO_DO_GREMIO.id,
+    comunicado: {
+      status: doComunicado,
+      titulo: 'Festa junina',
+      autorId: GREMIO.id,
+    },
   });
 
   it('aprovar leva a AUTORIZADO, sem publicar, e guarda a observação em parecer', async () => {
@@ -221,6 +282,40 @@ describe('AutorizacoesService — revisão', () => {
           revisadoEm: AGORA,
         },
       }),
+    );
+  });
+
+  it.each([
+    ['aprovar', 'AUTORIZACAO_APROVADA', 'Autorização aprovada'],
+    ['recusar', 'AUTORIZACAO_RECUSADA', 'Autorização recusada'],
+  ] as const)('%s avisa quem solicitou e o autor, e grava o log', async (acao, evento, titulo) => {
+    const { servico, prisma, tx, notificacoes, auditoria } = montar();
+    prisma.solicitacaoAutorizacao.findUnique.mockResolvedValue(pendente());
+
+    if (acao === 'aprovar') {
+      await servico.aprovar(SOLICITACAO, {}, SA);
+    } else {
+      await servico.recusar(SOLICITACAO, { parecer: 'Falta o local.' }, SA);
+    }
+
+    expect(notificacoes.notificar).toHaveBeenCalledWith(
+      [OUTRO_DO_GREMIO.id, GREMIO.id],
+      expect.objectContaining({
+        tipo: evento,
+        titulo,
+        linkRelativo: `/comunicados/${COMUNICADO}`,
+      }),
+      tx,
+    );
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: evento,
+        entidade: 'SolicitacaoAutorizacao',
+        entidadeId: SOLICITACAO,
+        atorId: SA.id,
+        antes: { status: StatusSolicitacao.PENDENTE },
+      }),
+      tx,
     );
   });
 

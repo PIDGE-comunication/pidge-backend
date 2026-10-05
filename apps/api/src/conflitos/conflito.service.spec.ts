@@ -9,10 +9,12 @@ import {
 import { AlvoDaDeteccao, ConflitoService } from './conflito.service';
 import type { ConflitoPotencial } from './tipos';
 import { AnosLetivosService } from '../anos-letivos/anos-letivos.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { SegmentacaoService } from '../comunicados/segmentacao.service';
 import { ConflitoDeAgenda } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
 
 const AGORA = new Date('2026-09-01T12:00:00.000Z');
 const ATOR = 'uuid-ator';
@@ -50,12 +52,15 @@ function publicado(id: string, extra: Record<string, unknown> = {}) {
 
 function clienteFalso() {
   return {
-    comunicado: { findMany: jest.fn().mockResolvedValue([]) },
+    comunicado: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ titulo: 'Palestra' }),
+    },
     conflito: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockResolvedValue({}),
-      update: jest.fn().mockResolvedValue({}),
+      create: jest.fn().mockResolvedValue({ id: 'uuid-conflito' }),
+      update: jest.fn().mockResolvedValue({ id: 'uuid-conflito' }),
     },
     perfilAluno: { count: jest.fn().mockResolvedValue(87) },
     curso: { findMany: jest.fn().mockResolvedValue([]) },
@@ -69,15 +74,19 @@ const comoTx = (cliente: ClienteFalso): Prisma.TransactionClient =>
 
 function montar() {
   const prisma = clienteFalso();
+  const notificacoes = { notificar: jest.fn().mockResolvedValue(1) };
+  const auditoria = { registrar: jest.fn().mockResolvedValue(undefined) };
 
   const servico = new ConflitoService(
     prisma as unknown as PrismaService,
     new SegmentacaoService({} as PrismaService, {} as AnosLetivosService),
     {} as AnosLetivosService,
+    notificacoes as unknown as NotificacoesService,
+    auditoria as unknown as AuditoriaService,
     { agora: () => AGORA } as RelogioService,
   );
 
-  return { servico, prisma };
+  return { servico, prisma, notificacoes, auditoria };
 }
 
 function potencial(comunicadoId: string): ConflitoPotencial {
@@ -302,7 +311,7 @@ describe('ConflitoService.registrar', () => {
     const { servico } = montar();
     const tx = clienteFalso();
 
-    await servico.registrar(ALVO, [potencial('a')], comoTx(tx));
+    await servico.registrar(ALVO, [potencial('a')], ATOR, comoTx(tx));
 
     expect(tx.conflito.create).toHaveBeenCalledWith({
       data: {
@@ -312,7 +321,62 @@ describe('ConflitoService.registrar', () => {
         alunosAfetados: 87,
         detectadoEm: AGORA,
       },
+      select: { id: true },
     });
+  });
+
+  it('avisa o autor do comunicado que já estava publicado e grava o log', async () => {
+    const { servico, notificacoes, auditoria } = montar();
+    const tx = clienteFalso();
+
+    await servico.registrar(ALVO, [potencial('a')], ATOR, comoTx(tx));
+
+    expect(notificacoes.notificar).toHaveBeenCalledWith(
+      ['uuid-autor'],
+      {
+        tipo: 'CONFLITO_DETECTADO',
+        titulo: 'Conflito de agenda',
+        mensagem: '"Palestra" foi publicado no mesmo horário de "Reunião de pais".',
+        linkRelativo: '/conflitos?conflito=uuid-conflito',
+      },
+      tx,
+    );
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      {
+        acao: 'CONFLITO_REGISTRADO',
+        entidade: 'Conflito',
+        entidadeId: 'uuid-conflito',
+        atorId: ATOR,
+        depois: {
+          comunicadoAId: 'a',
+          comunicadoBId: ALVO,
+          alunosAfetados: 87,
+          minutosSobrepostos: 60,
+        },
+      },
+      tx,
+    );
+  });
+
+  it('quem publica por cima do próprio comunicado não é avisado de si mesmo', async () => {
+    const { servico, notificacoes, auditoria } = montar();
+    const tx = clienteFalso();
+
+    await servico.registrar(ALVO, [potencial('a')], 'uuid-autor', comoTx(tx));
+
+    expect(notificacoes.notificar).not.toHaveBeenCalled();
+    // O log continua: quem agiu foi ele.
+    expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem conflito confirmado, não lê nem escreve nada', async () => {
+    const { servico } = montar();
+    const tx = clienteFalso();
+
+    await servico.registrar(ALVO, [], ATOR, comoTx(tx));
+
+    expect(tx.comunicado.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(tx.conflito.create).not.toHaveBeenCalled();
   });
 
   it('par que já teve conflito reaproveita a linha, de volta a PENDENTE', async () => {
@@ -320,7 +384,7 @@ describe('ConflitoService.registrar', () => {
     const tx = clienteFalso();
     tx.conflito.findFirst.mockResolvedValue({ id: 'uuid-conflito' });
 
-    await servico.registrar(ALVO, [potencial('a')], comoTx(tx));
+    await servico.registrar(ALVO, [potencial('a')], ATOR, comoTx(tx));
 
     expect(tx.conflito.create).not.toHaveBeenCalled();
     expect(tx.conflito.update).toHaveBeenCalledWith({
@@ -333,12 +397,15 @@ describe('ConflitoService.registrar', () => {
         resolvidoPorId: null,
         observacao: null,
       },
+      select: { id: true },
     });
   });
 });
 
 describe('ConflitoService.reavaliar', () => {
   const lado = (extra: Record<string, unknown> = {}) => ({
+    titulo: 'Reunião',
+    autor: { id: 'uuid-autor-do-lado', nome: 'Coordenação' },
     status: StatusComunicado.PUBLICADO,
     deletadoEm: null,
     anoLetivo: 2026,
@@ -356,8 +423,8 @@ describe('ConflitoService.reavaliar', () => {
     id: 'uuid-conflito',
     status,
     alunosAfetados: 87,
-    comunicadoA: lado(a),
-    comunicadoB: lado(b),
+    comunicadoA: lado({ titulo: 'A', autor: { id: 'autor-a', nome: 'Ana' }, ...a }),
+    comunicadoB: lado({ titulo: 'B', autor: { id: 'autor-b', nome: 'Bia' }, ...b }),
   });
 
   const RESOLUCAO = {
@@ -389,8 +456,29 @@ describe('ConflitoService.reavaliar', () => {
     expect(tx.conflito.update).toHaveBeenCalledWith(RESOLUCAO);
   });
 
+  it('a resolução avisa os dois autores', async () => {
+    const { servico, notificacoes } = montar();
+    const tx = clienteFalso();
+    tx.conflito.findMany.mockResolvedValue([
+      conflito(StatusConflito.PENDENTE, {}, { segmentos: [PRIMEIRO_MANHA] }),
+    ]);
+
+    await servico.reavaliar(ALVO, ATOR, comoTx(tx));
+
+    expect(notificacoes.notificar).toHaveBeenCalledWith(
+      ['autor-a', 'autor-b'],
+      {
+        tipo: 'CONFLITO_RESOLVIDO',
+        titulo: 'Conflito resolvido',
+        mensagem: '"A" e "B" não disputam mais o mesmo horário.',
+        linkRelativo: '/conflitos?conflito=uuid-conflito',
+      },
+      tx,
+    );
+  });
+
   it('CONVIVENCIA_AUTORIZADA não é rebaixada quando o par deixa de conflitar', async () => {
-    const { servico } = montar();
+    const { servico, notificacoes } = montar();
     const tx = clienteFalso();
     tx.conflito.findMany.mockResolvedValue([
       conflito(StatusConflito.CONVIVENCIA_AUTORIZADA, {}, { segmentos: [PRIMEIRO_MANHA] }),
@@ -400,6 +488,7 @@ describe('ConflitoService.reavaliar', () => {
 
     expect(resultado).toEqual({ resolvidos: 0 });
     expect(tx.conflito.update).not.toHaveBeenCalled();
+    expect(notificacoes.notificar).not.toHaveBeenCalled();
   });
 
   it.each([StatusConflito.PENDENTE, StatusConflito.CONVIVENCIA_AUTORIZADA])(

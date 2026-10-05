@@ -16,6 +16,7 @@ import {
 } from './tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
 import { FanOutService } from '../agenda/fan-out.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService } from '../auth/auth.service';
 import { SenhaService } from '../auth/senha.service';
 import {
@@ -62,8 +63,24 @@ export class UsuariosService {
     private readonly senhas: SenhaService,
     private readonly auth: AuthService,
     private readonly fanOut: FanOutService,
+    private readonly auditoria: AuditoriaService,
     private readonly relogio: RelogioService,
   ) {}
+
+  /** O que identifica a conta no log de auditoria. Nunca senha nem hash. */
+  private retratoDe(usuario: {
+    nome: string;
+    email: string | null;
+    matricula: string | null;
+    papel: Papel;
+  }): Prisma.InputJsonObject {
+    return {
+      nome: usuario.nome,
+      email: usuario.email,
+      matricula: usuario.matricula,
+      papel: usuario.papel,
+    };
+  }
 
   /** `GET /usuarios` — filtros da §5.2, paginação da §4. */
   async listar(
@@ -117,6 +134,7 @@ export class UsuariosService {
    */
   async criar(
     dto: CriarUsuarioDto,
+    atorId: string,
   ): Promise<{ usuario: UsuarioDetalhado; senhaProvisoria: string }> {
     if (dto.email !== undefined) {
       await this.garantirEmailLivre(dto.email);
@@ -130,27 +148,42 @@ export class UsuariosService {
     const senhaProvisoria = this.senhas.gerarSenhaProvisoria();
     const senhaHash = await this.senhas.gerarHash(senhaProvisoria);
 
-    const criado = await this.prisma.usuario.create({
-      data: {
-        nome: dto.nome,
-        email: dto.email ?? null,
-        matricula: dto.papel === Papel.ALUNO ? dto.matricula : null,
-        senhaHash,
-        papel: dto.papel,
-        precisaTrocarSenha: true,
-        perfisAluno:
-          dto.papel === Papel.ALUNO
-            ? {
-                create: {
-                  anoLetivo: this.exigir(dto.anoLetivo, 'anoLetivo'),
-                  cursoId: this.exigir(dto.cursoId, 'cursoId'),
-                  serie: this.exigir(dto.serie, 'serie'),
-                  turno: this.exigir(dto.turno, 'turno'),
-                },
-              }
-            : undefined,
-      },
-      select: { ...CAMPOS_DO_USUARIO, perfisAluno: PERFIL_COM_CURSO },
+    const criado = await this.prisma.$transaction(async (tx) => {
+      const novo = await tx.usuario.create({
+        data: {
+          nome: dto.nome,
+          email: dto.email ?? null,
+          matricula: dto.papel === Papel.ALUNO ? dto.matricula : null,
+          senhaHash,
+          papel: dto.papel,
+          precisaTrocarSenha: true,
+          perfisAluno:
+            dto.papel === Papel.ALUNO
+              ? {
+                  create: {
+                    anoLetivo: this.exigir(dto.anoLetivo, 'anoLetivo'),
+                    cursoId: this.exigir(dto.cursoId, 'cursoId'),
+                    serie: this.exigir(dto.serie, 'serie'),
+                    turno: this.exigir(dto.turno, 'turno'),
+                  },
+                }
+              : undefined,
+        },
+        select: { ...CAMPOS_DO_USUARIO, perfisAluno: PERFIL_COM_CURSO },
+      });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'USUARIO_CRIADO',
+          entidade: 'Usuario',
+          entidadeId: novo.id,
+          atorId,
+          depois: this.retratoDe(novo),
+        },
+        tx,
+      );
+
+      return novo;
     });
 
     if (dto.papel === Papel.ALUNO) {
@@ -169,6 +202,7 @@ export class UsuariosService {
   async atualizar(
     id: string,
     dto: AtualizarUsuarioDto,
+    atorId: string,
   ): Promise<UsuarioDetalhado> {
     const atual = await this.buscar(id);
     const perfil = atual.perfisAluno[0];
@@ -208,6 +242,28 @@ export class UsuariosService {
         // matrícula recém-atualizada.
         await this.fanOut.ressincronizarAluno(id, perfil.anoLetivo, tx);
       }
+
+      await this.auditoria.registrar(
+        {
+          acao: 'USUARIO_ATUALIZADO',
+          entidade: 'Usuario',
+          entidadeId: id,
+          atorId,
+          antes: {
+            nome: atual.nome,
+            cursoId: perfil?.curso.id ?? null,
+            serie: perfil?.serie ?? null,
+            turno: perfil?.turno ?? null,
+          },
+          depois: {
+            nome: dto.nome ?? atual.nome,
+            cursoId: dto.cursoId ?? perfil?.curso.id ?? null,
+            serie: dto.serie ?? perfil?.serie ?? null,
+            turno: dto.turno ?? perfil?.turno ?? null,
+          },
+        },
+        tx,
+      );
     });
 
     return this.buscar(id);
@@ -217,13 +273,25 @@ export class UsuariosService {
   async atualizarCredenciais(
     id: string,
     dto: AtualizarCredenciaisDto,
+    atorId: string,
   ): Promise<{ usuario: UsuarioDetalhado; sessoesEncerradas: number }> {
-    await this.buscar(id);
+    const atual = await this.buscar(id);
     await this.garantirEmailLivre(dto.email, id);
 
-    await this.prisma.usuario.update({
-      where: { id },
-      data: { email: dto.email },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usuario.update({ where: { id }, data: { email: dto.email } });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'USUARIO_CREDENCIAIS_ALTERADAS',
+          entidade: 'Usuario',
+          entidadeId: id,
+          atorId,
+          antes: { email: atual.email },
+          depois: { email: dto.email },
+        },
+        tx,
+      );
     });
 
     const sessoesEncerradas = await this.auth.revogarSessoesDe(id);
@@ -240,26 +308,38 @@ export class UsuariosService {
    */
   async resetarSenha(
     id: string,
-    superAdminId?: string,
+    superAdminId: string,
   ): Promise<{ senhaProvisoria: string }> {
     await this.buscar(id);
 
     const senhaProvisoria = this.senhas.gerarSenhaProvisoria();
     const senhaHash = await this.senhas.gerarHash(senhaProvisoria);
 
-    await this.prisma.$transaction([
-      this.prisma.usuario.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usuario.update({
         where: { id },
         data: { senhaHash, precisaTrocarSenha: true },
-      }),
-      this.prisma.entregaPendente.updateMany({
+      });
+
+      await tx.entregaPendente.updateMany({
         where: { usuarioId: id, entregueEm: null },
         data: {
           entregueEm: this.relogio.agora(),
-          entreguePorId: superAdminId ?? null,
+          entreguePorId: superAdminId,
         },
-      }),
-    ]);
+      });
+
+      // Sem payload: o que mudou é a senha, e senha nunca vai para o log.
+      await this.auditoria.registrar(
+        {
+          acao: 'USUARIO_SENHA_RESETADA',
+          entidade: 'Usuario',
+          entidadeId: id,
+          atorId: superAdminId,
+        },
+        tx,
+      );
+    });
 
     // Quem estava logado com a senha antiga cai.
     await this.auth.revogarSessoesDe(id);
@@ -318,12 +398,24 @@ export class UsuariosService {
   async atualizarStatus(
     id: string,
     dto: AtualizarStatusDto,
+    atorId: string,
   ): Promise<UsuarioDetalhado> {
-    await this.buscar(id);
+    const atual = await this.buscar(id);
 
-    await this.prisma.usuario.update({
-      where: { id },
-      data: { ativo: dto.ativo },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usuario.update({ where: { id }, data: { ativo: dto.ativo } });
+
+      await this.auditoria.registrar(
+        {
+          acao: 'USUARIO_STATUS_ALTERADO',
+          entidade: 'Usuario',
+          entidadeId: id,
+          atorId,
+          antes: { ativo: atual.ativo },
+          depois: { ativo: dto.ativo },
+        },
+        tx,
+      );
     });
 
     if (!dto.ativo) {
@@ -341,22 +433,37 @@ export class UsuariosService {
    * quebraria o histórico de quem participou de cada comunicado, e liberá-la
    * daria a outra pessoa o login de quem saiu.
    */
-  async excluir(id: string): Promise<void> {
+  async excluir(id: string, atorId: string): Promise<void> {
     const atual = await this.buscar(id);
 
     const agora = this.relogio.agora();
 
-    await this.prisma.usuario.update({
-      where: { id },
-      data: {
-        deletadoEm: agora,
-        ativo: false,
-        // Sem e-mail não há o que anonimizar: o aluno entra pela matrícula.
-        email:
-          atual.email === null
-            ? null
-            : `excluido-${id}@${DOMINIO_DE_EXCLUIDO}`,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.usuario.update({
+        where: { id },
+        data: {
+          deletadoEm: agora,
+          ativo: false,
+          // Sem e-mail não há o que anonimizar: o aluno entra pela matrícula.
+          email:
+            atual.email === null
+              ? null
+              : `excluido-${id}@${DOMINIO_DE_EXCLUIDO}`,
+        },
+      });
+
+      // O e-mail original fica no log: é o único lugar onde ele sobrevive à
+      // anonimização, e só o Super Admin lê a auditoria (§7).
+      await this.auditoria.registrar(
+        {
+          acao: 'USUARIO_EXCLUIDO',
+          entidade: 'Usuario',
+          entidadeId: id,
+          atorId,
+          antes: this.retratoDe(atual),
+        },
+        tx,
+      );
     });
 
     await this.auth.revogarSessoesDe(id);
