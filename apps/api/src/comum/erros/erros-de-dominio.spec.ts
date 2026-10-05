@@ -8,6 +8,7 @@ import {
   AnoLetivoDuplicado,
   AnoLetivoNaoConfigurado,
   AnoLetivoNaoEncontrado,
+  AutorizacaoNaoEncontrada,
   ComunicadoNaoEncontrado,
   ConflitoDeAgenda,
   ConflitoNaoEncontrado,
@@ -67,6 +68,7 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   // Incorporado à tabela em 05/10/2026.
   ['NIVEL_INCOMPATIVEL', NivelIncompativel],
   ['CONFLITO_NAO_ENCONTRADO', ConflitoNaoEncontrado],
+  ['AUTORIZACAO_NAO_ENCONTRADA', AutorizacaoNaoEncontrada],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

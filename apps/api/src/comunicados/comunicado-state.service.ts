@@ -75,11 +75,19 @@ export class ComunicadoStateService {
   }
 
   /**
-   * Editar um comunicado `AUTORIZADO` invalida a autorização (§5.6): ele volta
-   * para `RASCUNHO`. Nos outros estados editáveis o status não muda.
+   * Os dois estados que a edição devolve para `RASCUNHO` (§6.1):
+   *
+   * - `AUTORIZADO`: editar invalida a autorização (§5.6), para o grêmio não
+   *   aprovar um texto e publicar outro.
+   * - `REJEITADO`: é a seta "(GR: editar) → RASCUNHO" do diagrama, e o único
+   *   caminho de volta — sem ela, um comunicado recusado nunca poderia ser
+   *   reenviado, porque só se solicita autorização a partir de `RASCUNHO`.
+   *
+   * Nos outros estados editáveis o status não muda.
    */
   statusDepoisDeEditar(status: StatusComunicado): StatusComunicado {
-    return status === StatusComunicado.AUTORIZADO
+    return status === StatusComunicado.AUTORIZADO ||
+      status === StatusComunicado.REJEITADO
       ? StatusComunicado.RASCUNHO
       : status;
   }

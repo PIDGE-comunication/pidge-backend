@@ -595,3 +595,38 @@ aqui fica o que foi adiado e o que precisa de decisão.
    entre "ver o aviso" e "confirmar", que está coberta; esta é mais estreita e
    foi aceita pelo volume da escola. A saída, se um dia incomodar, é um
    `advisory lock` do Postgres em volta da publicação.
+
+---
+
+## 16. Tarefa 8 (autorizações): o que ficou devendo
+
+Feita em 05/10/2026. As decisões de regra estão na **§5.6.1 da especificação**.
+
+1. **Nenhuma notificação é enviada.** A §5.6 manda notificar todos os Super
+   Admins quando o grêmio solicita (`AUTORIZACAO_SOLICITADA`) e o grêmio quando
+   o Super Admin decide (`AUTORIZACAO_APROVADA` / `AUTORIZACAO_RECUSADA`).
+   **Quando entra:** tarefa 9. Os ganchos são `AutorizacoesService.solicitar` e
+   `revisar`, que já rodam em transação. **A decidir lá:** com a regra de que
+   qualquer membro do grêmio solicita, a decisão é avisada a quem solicitou, ao
+   autor do comunicado, ou aos dois? A §5.10 diz "autor (GR)".
+
+2. **Nenhum `LogAuditoria`** em solicitar, cancelar, aprovar e recusar. Mesma
+   dívida das outras escritas (itens 10, 13 e 15).
+
+3. **A máquina de estados mudou de comportamento em um ponto.** Editar um
+   comunicado `REJEITADO` agora o devolve para `RASCUNHO`; antes ele continuava
+   `REJEITADO`. O teste unitário antigo afirmava o contrário e foi corrigido.
+   O motivo: a §6.1 desenha a seta "(GR: editar) → RASCUNHO", e sem ela um
+   comunicado recusado nunca poderia ser reenviado — só se solicita a partir
+   de `RASCUNHO`, e nada mais o tirava de `REJEITADO`.
+
+4. **Cancelamento não tem data.** `SolicitacaoAutorizacao` só tem
+   `solicitadoEm` e `revisadoEm`, e este é do Super Admin. Uma solicitação
+   `CANCELADA` fica com `revisadoEm` nulo: sabe-se que foi cancelada, não
+   quando. Resolver pede coluna nova; não foi pedido.
+
+5. **O Super Admin aprova mesmo havendo conflito.** O detalhe mostra os
+   conflitos, mas aprovar não os confirma: quem responde ao `409` é o grêmio,
+   na hora de publicar, com `confirmarConflitos`. É o desenho da §5.6 ("não
+   publica automaticamente"). Fica registrado porque o revisor pode achar que
+   aprovar resolve o conflito.

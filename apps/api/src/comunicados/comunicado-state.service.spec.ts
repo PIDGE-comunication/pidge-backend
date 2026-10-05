@@ -103,7 +103,11 @@ describe('ComunicadoStateService — edição', () => {
     expect(servico.statusDepoisDeEditar(S.AUTORIZADO)).toBe(S.RASCUNHO);
   });
 
-  it.each([S.RASCUNHO, S.REJEITADO, S.PUBLICADO])(
+  it('editar um REJEITADO o devolve para RASCUNHO, para poder ser reenviado (§6.1)', () => {
+    expect(servico.statusDepoisDeEditar(S.REJEITADO)).toBe(S.RASCUNHO);
+  });
+
+  it.each([S.RASCUNHO, S.PUBLICADO])(
     'editar em %s não muda o status',
     (status) => {
       expect(servico.statusDepoisDeEditar(status)).toBe(status);

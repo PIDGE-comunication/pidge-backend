@@ -30,9 +30,9 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     ConfigModule.forRoot({ isGlobal: true, envFilePath: CAMINHO_DO_ENV }),
     ComumModule,
 
-    // Módulos de domínio (seção 9 da especificação). AutorizacoesModule,
-    // NotificacoesModule, AuditoriaModule e DashboardModule ainda são cascas
-    // vazias, registradas para fixar o desenho.
+    // Módulos de domínio (seção 9 da especificação). NotificacoesModule,
+    // AuditoriaModule e DashboardModule ainda são cascas vazias, registradas
+    // para fixar o desenho.
     AuthModule,
     UsuariosModule,
     CursosModule,

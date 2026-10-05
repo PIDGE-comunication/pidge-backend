@@ -22,7 +22,8 @@ import { ConflitosModule } from '../conflitos/conflitos.module';
   controllers: [ComunicadosController, SegmentosController],
   // `ComunicadoPolicyService` vem do `SegmentacaoModule`.
   providers: [ComunicadosService, ComunicadoStateService],
-  // A segmentação é reexportada para a detecção de conflito (tarefa 7).
-  exports: [SegmentacaoModule, ComunicadoStateService],
+  // O módulo de autorizações usa a máquina de estados e o preview do
+  // comunicado (§5.6).
+  exports: [SegmentacaoModule, ComunicadoStateService, ComunicadosService],
 })
 export class ComunicadosModule {}

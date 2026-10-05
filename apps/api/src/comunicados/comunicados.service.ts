@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { NivelObrig, Papel, Prisma, StatusComunicado } from '@prisma/client';
+import {
+  NivelObrig,
+  Papel,
+  Prisma,
+  StatusComunicado,
+  StatusSolicitacao,
+} from '@prisma/client';
 
 import { ComunicadoPolicyService } from './comunicado-policy.service';
 import { ComunicadoStateService } from './comunicado-state.service';
@@ -402,7 +408,8 @@ export class ComunicadosService {
    * `DELETE /comunicados/:id` — soft delete.
    *
    * Estando publicado, também sai das agendas e resolve os conflitos abertos
-   * (§5.4).
+   * (§5.4). Estando na fila do Super Admin, a solicitação é cancelada: não
+   * faz sentido revisar o que não existe mais.
    */
   async excluir(id: string, usuario: UsuarioAutenticado): Promise<void> {
     const atual = await this.carregarParaEscrita(id);
@@ -420,6 +427,11 @@ export class ComunicadosService {
       }
 
       await this.conflitos.reavaliar(id, usuario.id, tx);
+
+      await tx.solicitacaoAutorizacao.updateMany({
+        where: { comunicadoId: id, status: StatusSolicitacao.PENDENTE },
+        data: { status: StatusSolicitacao.CANCELADA },
+      });
     });
   }
 

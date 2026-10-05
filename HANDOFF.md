@@ -3,8 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 7
-commitadas · próximo passo: **tarefa 8, autorizações do grêmio**
+**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 8
+commitadas · próximo passo: **tarefa 9, notificações, auditoria e dashboard**
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -55,8 +55,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 396 unitários
-pnpm test:e2e                 # 277 e2e, exigem Postgres no ar
+pnpm test                     # 432 unitários
+pnpm test:e2e                 # 313 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
@@ -101,7 +101,7 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] **6. `agenda` do aluno + dispensas**
 - [x] **6b. `uploads`** *(§5.5; entrou na ordem em 17/08/2026)*
 - [x] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
-- [ ] **8. `autorizacoes` do grêmio**
+- [x] **8. `autorizacoes` do grêmio**
 - [ ] **9. `notificacoes` + `auditoria` + `dashboard`**
 - [ ] **10. Relatórios de participantes e exportações**
 
@@ -194,15 +194,24 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] `POST /conflitos/:id/autorizar-convivencia` — só SA, `observacao` obrigatória
 - [ ] `POST /conflitos/:id/ciente` — tarefa 9, com as notificações
 
+### `/autorizacoes` (§5.6) — completo
+
+- [x] `POST /comunicados/:id/autorizacao` — qualquer membro do grêmio
+- [x] `DELETE /comunicados/:id/autorizacao` — só quem solicitou
+- [x] `GET /autorizacoes` — fila do SA, `solicitadoEm asc`
+- [x] `GET /autorizacoes/contagem`
+- [x] `GET /autorizacoes/:id` — com preview e conflitos
+- [x] `POST /autorizacoes/:id/aprovar` — não publica
+- [x] `POST /autorizacoes/:id/recusar` — `parecer` obrigatório
+
 ### Ainda não iniciados
 
-- [ ] `/autorizacoes` (§5.6) — tarefa 8
 - [ ] `/comunicados/:id/participantes` e `/metricas` (§5.9) — tarefa 10
 - [ ] `/notificacoes` (§5.10) — tarefa 9
 - [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
 
 Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
-`autorizacoes`, `dashboard`, `notificacoes`.
+`dashboard`, `notificacoes`.
 
 ---
 
@@ -289,6 +298,14 @@ ele antes.
       volta no `409`; par `RESOLVIDO` que volta a se sobrepor, sim, e reusa o
       mesmo registro. `observacao` é obrigatória em `autorizar-convivencia`.
       `CONFLITO_NAO_ENCONTRADO` (404) é o 14º código extra da tabela 4.1.
+- [x] **Qualquer membro do grêmio solicita autorização; só quem solicitou
+      cancela.** Decidido em 05/10/2026 e escrito na **§5.6.1**. A
+      `observacao` da aprovação é guardada na coluna `parecer`, sem mudança
+      de schema. `AUTORIZACAO_NAO_ENCONTRADA` (404) é o 15º código extra da
+      tabela 4.1.
+- [x] **Editar um `REJEITADO` o devolve para `RASCUNHO`.** É a seta da §6.1,
+      e o único caminho para reenviar um comunicado recusado. Até a tarefa 8
+      o código o mantinha `REJEITADO`.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
@@ -325,6 +342,9 @@ que resta, em ordem de urgência:
 - [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
       nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
       existir, varrer as escritas já feitas e acrescentar o log.
+- [ ] **Autorizações devem notificação e log à tarefa 9**, e uma decisão: a
+      aprovação ou recusa é avisada a quem solicitou, ao autor do comunicado,
+      ou aos dois? Ver `docs/pendencias-tecnicas.md`, item 16.
 - [ ] **Conflitos devem notificação, log e uma rota à tarefa 9.**
       `CONFLITO_DETECTADO`, `CONFLITO_RESOLVIDO`, o `LogAuditoria` da
       publicação forçada e `POST /conflitos/:id/ciente`. Ver
@@ -416,20 +436,48 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 8: `autorizacoes` do grêmio (§5.6).** O grêmio cria comunicado mas não
-publica direto: solicita autorização, o Super Admin aprova ou recusa. Peças que
-já existem:
+**Tarefa 9: `notificacoes` + `auditoria` + `dashboard` (§5.10 e §5.11).** É a
+maior das que faltam, porque além dos três módulos ela precisa **voltar nas
+escritas já feitas** e ligar o que ficou devendo. A lista completa:
 
-- `ComunicadoStateService` já tem as transições `RASCUNHO → AGUARDANDO_AUTORIZACAO
-  → AUTORIZADO | REJEITADO` da §6.1, testadas.
-- `ComunicadoPolicyService.garantirPodePublicar` já barra o grêmio sem
-  `AUTORIZADO` com `403 AGUARDANDO_AUTORIZACAO`.
-- Editar um `AUTORIZADO` já o devolve para `RASCUNHO` (§5.6).
-- `SolicitacaoAutorizacao` existe no schema, sem `@unique` em `comunicadoId`,
-  para guardar o histórico.
+| O que falta | Onde ligar | Pendência |
+|---|---|---|
+| `COMUNICADO_OBRIGATORIO` aos alunos do segmento | `ComunicadosService.publicar` | — |
+| `DISPENSA_REGISTRADA` ao autor | `AgendaService.dispensar` | item 13 |
+| `CONFLITO_DETECTADO` ao autor de A | `ConflitoService.registrar` | item 15 |
+| `CONFLITO_RESOLVIDO` aos dois autores | `ConflitoService.reavaliar` | item 15 |
+| `AUTORIZACAO_SOLICITADA` a todos os SA | `AutorizacoesService.solicitar` | item 16 |
+| `AUTORIZACAO_APROVADA` / `_RECUSADA` ao grêmio | `AutorizacoesService.revisar` | item 16 |
+| `POST /conflitos/:id/ciente` | `ConflitosController` | item 15 |
+| `LogAuditoria` em toda escrita sensível | publicação, dispensa, conflito, autorização, contas | itens 10, 13, 15, 16 |
 
-As notificações `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_APROVADA` e
-`AUTORIZACAO_RECUSADA` caem na mesma dívida das outras: tarefa 9.
+Decisões que a tarefa 9 vai pedir, já levantadas:
+
+- A decisão de uma autorização é avisada a quem solicitou, ao autor, ou aos
+  dois? (item 16)
+- Trocar a justificativa de uma dispensa notifica o autor de novo? (item 13)
+- O contador de não lidos do dashboard **não pode contar só `ItemAgenda`**:
+  comunicado que o aluno nunca abriu não tem linha. (item 13)
+- Notificações são por polling de `/notificacoes/contagem` a cada 60s (§10,
+  item 4); SSE e WebSocket estão fora do escopo.
+
+Todos os ganchos acima já rodam dentro de transação, então a notificação e o
+log entram na mesma transação da escrita que os causa.
+
+### O que a tarefa 8 deixou pronto
+
+Tudo em `src/autorizacoes/`. O que vale saber antes de mexer ali:
+
+- **Aprovar não publica.** O comunicado vai a `AUTORIZADO` e o autor ainda
+  precisa chamar `/publicar` — onde a detecção de conflito roda normalmente.
+- **Cada pedido cria uma `SolicitacaoAutorizacao` nova**; as antigas são
+  histórico e nunca são reabertas. Por isso `comunicadoId` não é único.
+- **Toda mudança de status passa pelo `ComunicadoStateService`** e escreve em
+  comunicado e solicitação na mesma transação.
+- **O solicitante pode não ser o autor.** Qualquer membro do grêmio solicita;
+  só quem solicitou cancela; só o autor publica.
+- **`parecer` guarda os dois textos do Super Admin**: o da recusa e a
+  `observacao` da aprovação.
 
 ### O que a tarefa 7 deixou pronto
 

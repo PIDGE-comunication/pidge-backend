@@ -545,6 +545,7 @@ model RedefinicaoDeSenha {
 | `PLANILHA_INVALIDA` | 422 | Arquivo de importação ilegível ou em formato não aceito |
 | `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado; arquivo ausente, vazio, de tipo não aceito ou com conteúdo diferente do tipo informado; mais de 10 anexos no comunicado (§5.5.1) |
 | `CONFLITO_NAO_ENCONTRADO` | 404 | Id de conflito inexistente |
+| `AUTORIZACAO_NAO_ENCONTRADA` | 404 | Id de solicitação de autorização inexistente |
 | `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
@@ -557,7 +558,8 @@ invertida e as cinco validações da §5.4.1 continuam reusando `JANELA_INVALIDA
 tinha como responder "este comunicado não é do nível que esta rota aceita", e
 reusar `DISPENSA_NAO_PERMITIDA` impediria o front de distinguir os casos.
 `CONFLITO_NAO_ENCONTRADO` entrou no mesmo dia, com as rotas da §5.7, seguindo o
-padrão dos outros "id não existe".
+padrão dos outros "id não existe". `AUTORIZACAO_NAO_ENCONTRADA` veio com as
+rotas da §5.6, pelo mesmo motivo.
 
 ---
 
@@ -724,6 +726,43 @@ Decidido em 05/10/2026, ao implementar as rotas.
 | GET | `/autorizacoes/contagem` | SA | `{ pendentes: n }` para o badge do menu. |
 
 > **Regra:** após aprovação, qualquer `PATCH` no comunicado o devolve para `RASCUNHO` e invalida a autorização. Impede que o grêmio aprove um texto e publique outro.
+
+#### 5.6.1 O que a tabela da §5.6 não dizia
+
+Decidido em 05/10/2026, ao implementar as rotas.
+
+- **Qualquer membro do grêmio solicita autorização de qualquer rascunho do
+  grêmio**, e fica registrado como `solicitante`. Não precisa ser o autor do
+  comunicado. **Só quem solicitou cancela** (`403 NAO_E_AUTOR` para os outros).
+  Publicar continua sendo só do autor (§7).
+- **Só comunicado cujo autor é do grêmio passa por autorização.** Rascunho de
+  Admin ou de Super Admin responde `403 SEM_PERMISSAO`: eles publicam direto.
+- **A `observacao` de `/aprovar` é guardada em `parecer`.** A tabela não tem
+  coluna própria, e os dois textos nunca coexistem. A resposta expõe um campo
+  só, `parecer`: obrigatório na recusa, opcional (pode vir `null`) na aprovação.
+- **`parecer` da recusa é obrigatório, sem tamanho mínimo.** Vazio ou ausente é
+  `400`.
+- **Recusado só volta à fila depois de editado.** É a seta "(GR: editar) →
+  RASCUNHO" da §6.1: o `PATCH` de um `REJEITADO` o devolve para `RASCUNHO`, e só
+  de `RASCUNHO` se solicita autorização. Solicitar um `REJEITADO` direto é
+  `409 TRANSICAO_INVALIDA`.
+- **Cada pedido é uma solicitação nova.** As anteriores — aprovadas, recusadas,
+  canceladas — ficam como histórico e nunca são reabertas. Uma aprovação
+  invalidada por edição continua `APROVADA` no histórico; o que deixa de valer
+  é o status do comunicado.
+- **Só solicitação `PENDENTE` é aprovada, recusada ou cancelada.** Nas outras,
+  `409 TRANSICAO_INVALIDA`.
+- **Excluir um comunicado que está na fila cancela a solicitação.**
+- **"Conflitos já detectados", em `GET /autorizacoes/:id`, são os que a
+  publicação encontraria naquele momento** — o mesmo resultado do dry-run da
+  §5.4, no formato do `409` da §6.2. O comunicado ainda não foi publicado,
+  então não existe `Conflito` registrado para mostrar.
+- **`GET /autorizacoes/:id` é de quem solicitou e do autor do comunicado**, além
+  do Super Admin. A resposta traz `preview` (o comunicado como em
+  `GET /comunicados/:id`, ou `null` se foi excluído) e `conflitos`.
+- **`GET /autorizacoes` não filtra por status sozinho.** Sem `?status=`, vem o
+  histórico inteiro, do mais antigo para o mais novo; a fila propriamente dita
+  é `?status=PENDENTE`. `de`/`ate` recortam por `solicitadoEm`.
 
 ### 5.7 Conflitos — `/conflitos`
 

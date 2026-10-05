@@ -380,3 +380,18 @@ export class ConflitoNaoEncontrado extends ErroDeDominio {
     );
   }
 }
+
+/** 404 — solicitação de autorização inexistente (§5.6). Incorporado em 05/10/2026. */
+export class AutorizacaoNaoEncontrada extends ErroDeDominio {
+  constructor(
+    mensagem = 'Solicitação de autorização não encontrada.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'AUTORIZACAO_NAO_ENCONTRADA',
+      mensagem,
+      CODIGOS_DE_ERRO.AUTORIZACAO_NAO_ENCONTRADA,
+      detalhes,
+    );
+  }
+}
