@@ -52,11 +52,24 @@ deve voltar.
 
 ```bash
 pnpm build                    # sem warning
-pnpm test                     # 290 unitários
-pnpm test:e2e                 # 194 e2e, exigem o Postgres no ar
+pnpm test                     # 350 unitários
+pnpm test:e2e                 # 225 e2e, exigem o Postgres no ar
 ```
 
 Os e2e rodam em série (`maxWorkers: 1`) porque compartilham o banco.
+
+## Anexos
+
+Os arquivos enviados em `POST /uploads` são gravados na pasta de `UPLOADS_DIR`
+(padrão: `uploads/` na raiz, fora do git). O banco guarda só o registro.
+
+```bash
+pnpm uploads:conferir         # compara banco e pasta; só lê
+```
+
+**Em produção, essa pasta precisa de backup junto com o banco.** O que fazer,
+passo a passo, está em
+[`docs/pendencias-tecnicas.md`](docs/pendencias-tecnicas.md), item 14.
 
 ## Contas do seed
 
@@ -82,8 +95,9 @@ apps/api/
    ├─ anos-letivos/ # virada de ano
    ├─ comunicados/  # CRUD, publicação, state machine, segmentação
    ├─ agenda/       # fan-out, agenda do aluno, dispensas, export ICS
+   ├─ uploads/      # anexos: envio, download autenticado, armazenamento em disco
    ├─ comum/        # prisma, erros de domínio, paginação, relógio
-   └─ conflitos/ autorizacoes/ notificacoes/ uploads/ auditoria/ dashboard/
+   └─ conflitos/ autorizacoes/ notificacoes/ auditoria/ dashboard/
                    # ainda cascas vazias
 docs/
 ```

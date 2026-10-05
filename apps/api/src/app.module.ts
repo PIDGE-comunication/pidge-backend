@@ -31,8 +31,8 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     ComumModule,
 
     // Módulos de domínio (seção 9 da especificação). ConflitosModule,
-    // AutorizacoesModule, NotificacoesModule, UploadsModule, AuditoriaModule e
-    // DashboardModule ainda são cascas vazias, registradas para fixar o desenho.
+    // AutorizacoesModule, NotificacoesModule, AuditoriaModule e DashboardModule
+    // ainda são cascas vazias, registradas para fixar o desenho.
     AuthModule,
     UsuariosModule,
     CursosModule,

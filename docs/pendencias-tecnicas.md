@@ -468,3 +468,82 @@ especificação**; aqui fica o que não é regra.
    nenhuma** — ela só nasce na leitura. O contador precisa partir dos
    comunicados que alcançam o aluno (`segmentosQueAlcancam`) e subtrair os que
    têm `lidoEm`.
+
+---
+
+## 14. Uploads: o que fazer em produção para não perder arquivo — **em aberto, entra na implantação**
+
+Feita a tarefa 6b em 05/10/2026. As regras das rotas estão na **§5.5.1 da
+especificação**; aqui fica o que depende de existir um servidor de produção, e
+que por isso **ainda não foi feito**.
+
+### Por que isto existe
+
+Um anexo são duas coisas em dois lugares: uma **linha na tabela `anexo`**, que
+diz que o arquivo existe, e o **arquivo em si**, na pasta de `UPLOADS_DIR`. O
+banco guarda só o registro. Se o servidor quebrar e o backup tiver sido só do
+banco, os comunicados voltam com a lista de anexos — e nenhum abre.
+
+### O que já está pronto no código
+
+- **A pasta fica fora do código**, em `UPLOADS_DIR` (`.env`). Atualizar ou
+  reinstalar o sistema não passa por cima dela. Em desenvolvimento o padrão é
+  `uploads/` na raiz do repositório, que está no `.gitignore`.
+- **A ordem das escritas não deixa o banco apontar para o nada.** No envio, o
+  arquivo é gravado antes da linha; na remoção, a linha sai antes do arquivo. Se
+  algo falhar no meio, sobra um arquivo sem linha — nunca uma linha sem arquivo.
+- **`pnpm uploads:conferir`** compara banco e pasta. Lista os anexos sem arquivo
+  (grave: não abrem) e os arquivos sem anexo (só ocupam espaço). Só lê, não
+  corrige nada, e sai com código 1 se houver anexo sem arquivo.
+
+### O que fazer quando houver servidor — checklist
+
+- [ ] **Apontar `UPLOADS_DIR` para um caminho absoluto fora do código**, por
+      exemplo `/var/lib/pidge/uploads`. Se a API rodar em Docker, a pasta
+      precisa ser um **volume**, como o Postgres já é no `docker-compose.yml` —
+      sem isso, os arquivos somem a cada recriação do contêiner.
+- [ ] **Um único script de backup para as duas coisas.** `pg_dump` do banco e
+      cópia da pasta de uploads para o mesmo pacote datado. O que protege é os
+      dois serem do **mesmo momento**: banco de hoje com pasta de ontem dá
+      anexo sem arquivo. Fazer o dump primeiro e a cópia da pasta depois — um
+      arquivo a mais é inofensivo, um a menos não.
+- [ ] **Agendar o backup** (diário basta para o volume da escola) e definir por
+      quanto tempo cada cópia é guardada.
+- [ ] **Guardar a cópia fora da máquina.** Backup no mesmo disco queima junto
+      com ele.
+- [ ] **Testar a restauração uma vez**, em outra máquina: restaurar banco e
+      pasta e rodar `pnpm uploads:conferir`. Backup que nunca foi restaurado
+      não é backup.
+- [ ] **Rodar `pnpm uploads:conferir` depois de qualquer restauração** e,
+      idealmente, na própria rotina de backup — o código de saída 1 serve para
+      disparar alerta.
+
+Nada disso foi escrito agora porque depende de onde o sistema vai rodar, que
+ainda não foi decidido (ver item 12).
+
+### Limites conhecidos do disco local
+
+- **Uma cópia da API só.** Com duas instâncias atrás de um balanceador, o
+  arquivo gravado no disco de uma não existe na outra. Para uma escola isso não
+  deve incomodar; se incomodar, a saída é um armazenamento compartilhado.
+- **Trocar por S3 ou parecido** é escrever outra classe que implemente
+  `ArmazenamentoDeArquivos` (quatro métodos) e mudar o `useExisting` do
+  `UploadsModule`. Service, controller e testes não mudam. O serviço externo
+  cuida da própria redundância e o checklist acima encolhe para o banco.
+
+### Dívidas que a 6b deixou
+
+1. **Upload órfão nunca é limpo.** Quem envia um arquivo e desiste do
+   comunicado deixa linha e arquivo para sempre; o mesmo acontece com anexo
+   tirado de um comunicado pelo `PATCH`. Limpar por idade exigiria saber quando
+   o anexo foi criado, e `Anexo` não tem `criadoEm` — é **mudança de schema, a
+   decidir**. Enquanto isso, o órfão só sai por `DELETE /uploads/:id`.
+2. **Excluir um comunicado não apaga os arquivos dele.** A exclusão é soft
+   delete (§5.4), então a linha do anexo continua e o arquivo também. É
+   coerente com manter o histórico; fica registrado para ninguém estranhar o
+   disco crescer.
+3. **Não há antivírus.** A conferência de tipo impede que um executável entre
+   como imagem, mas não inspeciona um PDF malicioso. Só gestão envia arquivo, o
+   que limita o risco.
+4. **O limite de 10 anexos por comunicado e os 5 MB não são configuráveis** —
+   são constantes no código (`MAXIMO_DE_ANEXOS` e `TAMANHO_MAXIMO_DO_ANEXO`).

@@ -164,6 +164,7 @@ model Usuario {
   perfisAluno PerfilAluno[]
 
   comunicados  Comunicado[]   @relation("autor")
+  anexos       Anexo[]        @relation("anexoEnviado")
   itensAgenda  ItemAgenda[]
   notificacoes Notificacao[]
   logs         LogAuditoria[] @relation("ator")
@@ -270,6 +271,12 @@ model Anexo {
   mimeType     String      @map("mime_type")
   tamanhoBytes Int         @map("tamanho_bytes")
   ordem        Int         @default(0)
+
+  /// Quem fez o upload. É o "autor" que a §5.5 autoriza a remover o anexo
+  /// órfão. Nulável para os anexos anteriores à coluna e para sobreviver à
+  /// exclusão da conta.
+  enviadoPorId String?     @map("enviado_por_id")
+  enviadoPor   Usuario?    @relation("anexoEnviado", fields: [enviadoPorId], references: [id], onDelete: SetNull)
 
   @@index([comunicadoId])
   @@map("anexo")

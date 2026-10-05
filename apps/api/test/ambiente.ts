@@ -102,6 +102,11 @@ export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
       ],
     },
   });
+  // Anexo órfão não cai na cascata do comunicado, e apagar o usuário só
+  // anularia `enviadoPorId` — a linha ficaria para trás.
+  await prisma.anexo.deleteMany({
+    where: { enviadoPor: { email: { contains: SUFIXO_DE_TESTE } } },
+  });
   await prisma.usuario.deleteMany({
     where: {
       OR: [

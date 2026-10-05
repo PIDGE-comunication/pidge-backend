@@ -90,6 +90,7 @@ virarem migration:
 | 8 | Model `EntregaPendente` + enum `TipoDeCredencial` | A fila do Super Admin que substitui o e-mail transacional (§10, item 3). Guarda de quem é a pendência, nunca a senha. | 17/08/2026 |
 | 9 | Colunas em `snake_case` via `@map` | Convenção do `CLAUDE.md` e do SQL da §6.2. | 16/08/2026 |
 | 10 | `ItemAgenda.marcadoEm` | `POST /comunicados/:id/leitura` grava `lidoEm`, que mora em `ItemAgenda` — então ler um `INFORMATIVO` ou um `OPCIONAL` não marcado precisa criar o item. Sem esta coluna, esse item seria indistinguível do que o aluno marcou de propósito e apareceria na agenda, contra a §2.3. Ver §5.8.1. | 21/09/2026 |
+| 11 | `Anexo.enviadoPorId` (relação com `Usuario`, `onDelete: SetNull`) | `DELETE /uploads/:id` é de "autor / SA" (§5.5), e um anexo órfão ainda não tem comunicado de onde tirar o autor. Sem a coluna, não há como saber quem enviou. | 05/10/2026 |
 
 ```prisma
 generator client {
@@ -242,6 +243,7 @@ model Usuario {
   perfisAluno PerfilAluno[]
 
   comunicados  Comunicado[]   @relation("autor")
+  anexos       Anexo[]        @relation("anexoEnviado")
   itensAgenda  ItemAgenda[]
   notificacoes Notificacao[]
   logs         LogAuditoria[] @relation("ator")
@@ -348,6 +350,12 @@ model Anexo {
   mimeType     String      @map("mime_type")
   tamanhoBytes Int         @map("tamanho_bytes")
   ordem        Int         @default(0)
+
+  /// Quem fez o upload. É o "autor" que a §5.5 autoriza a remover o anexo
+  /// órfão. Nulável para os anexos anteriores à coluna e para sobreviver à
+  /// exclusão da conta.
+  enviadoPorId String?     @map("enviado_por_id")
+  enviadoPor   Usuario?    @relation("anexoEnviado", fields: [enviadoPorId], references: [id], onDelete: SetNull)
 
   @@index([comunicadoId])
   @@map("anexo")
@@ -535,7 +543,7 @@ model RedefinicaoDeSenha {
 | `ANO_LETIVO_DUPLICADO` | 409 | Ano letivo já cadastrado |
 | `ANO_LETIVO_NAO_CONFIGURADO` | 409 | Nenhum ano letivo marcado como corrente |
 | `PLANILHA_INVALIDA` | 422 | Arquivo de importação ilegível ou em formato não aceito |
-| `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado |
+| `ANEXO_INVALIDO` | 422 | Anexo inexistente ou já vinculado a outro comunicado; arquivo ausente, vazio, de tipo não aceito ou com conteúdo diferente do tipo informado; mais de 10 anexos no comunicado (§5.5.1) |
 | `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
@@ -668,6 +676,37 @@ dado virado pela secretaria no painel, não variável de ambiente.
 |---|---|---|---|
 | POST | `/uploads` | AD/GR/SA | `multipart/form-data`. Aceita `image/png`, `image/jpeg`, `image/webp`, `application/pdf`. Máx. 5 MB. Retorna `{ id, url, mimeType }`. Vincular ao comunicado depois via `anexosIds`. |
 | DELETE | `/uploads/:id` | autor / SA | Remove upload órfão. |
+| GET | `/uploads/:id/arquivo` | autenticado | O conteúdo do anexo. Acrescentada em 05/10/2026 — ver §5.5.1. |
+
+#### 5.5.1 O que a tabela da §5.5 não dizia
+
+Decidido em 05/10/2026, ao implementar as rotas.
+
+- **O arquivo fica no disco do servidor**, na pasta de `UPLOADS_DIR`, atrás da
+  interface `ArmazenamentoDeArquivos`. O nome em disco é o id do anexo; o nome
+  original fica só no banco. **A pasta precisa entrar no backup junto com o
+  banco** — ver `docs/pendencias-tecnicas.md`, item 14.
+- **O download exige login.** `url` aponta para `GET /uploads/:id/arquivo`, e
+  não para uma pasta pública: anexo de rascunho ou de comunicado segmentado não
+  pode abrir para quem só tem o link. Gestão baixa qualquer anexo; aluno só o
+  de comunicado que consegue abrir (mesma regra de `GET /comunicados/:id`).
+  Consequência para o front: `<img src>` direto não funciona — é preciso buscar
+  com o token e montar um `blob:`.
+- **"Autor" do upload é quem enviou**, gravado em `Anexo.enviadoPorId`. Outro
+  gestor recebe `403 NAO_E_AUTOR`. Anexo sem dono registrado só sai pelo Super
+  Admin.
+- **`DELETE /uploads/:id` só remove órfão.** Anexo já vinculado responde
+  `422 ANEXO_INVALIDO`; ele sai pelo `PATCH` do comunicado.
+- **O tipo é conferido pelo conteúdo**, não só pelo `Content-Type`: os primeiros
+  bytes precisam ser de PNG, JPEG, WebP ou PDF **e** bater com o tipo informado.
+  Qualquer divergência é `422 ANEXO_INVALIDO`.
+- **O campo do multipart chama `arquivo`**, como em `POST /usuarios/importar`.
+- **Acima de 5 MB a resposta é `413`**, sem código de domínio: quem corta é o
+  parser do multipart, antes de a requisição chegar à regra de negócio.
+- **Anexo inexistente é `422 ANEXO_INVALIDO`** também no `GET` e no `DELETE` —
+  é o que a tabela 4.1 já dizia ("anexo inexistente"), em vez de um código 404
+  novo.
+- **No máximo 10 anexos por comunicado.** Acima disso, `422 ANEXO_INVALIDO`.
 
 ### 5.6 Autorizações do grêmio — `/autorizacoes`
 

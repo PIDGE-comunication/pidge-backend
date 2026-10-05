@@ -3,8 +3,8 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 6
-commitadas · próximo passo: **tarefa 6b, uploads**
+**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 6b
+commitadas · próximo passo: **tarefa 7, conflitos**
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -55,8 +55,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 290 unitários
-pnpm test:e2e                 # 194 e2e, exigem Postgres no ar
+pnpm test                     # 350 unitários
+pnpm test:e2e                 # 225 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
@@ -97,12 +97,11 @@ de fixture da detecção de conflito da tarefa 7. Não "conserte" os horários.
 - [x] **4. `comunicados` CRUD + `segmentacao.service` + `POST /segmentos/previa`**
 - [x] **5. Publicação + fan-out de agenda** *(sem conflito ainda)*
 - [x] **6. `agenda` do aluno + dispensas**
+- [x] **6b. `uploads`** *(§5.5; entrou na ordem em 17/08/2026)*
 - [ ] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [ ] **8. `autorizacoes` do grêmio**
 - [ ] **9. `notificacoes` + `auditoria` + `dashboard`**
 - [ ] **10. Relatórios de participantes e exportações**
-
-Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 
 > A §11 termina dizendo: *"Cada etapa deve sair com testes e2e das rotas do
 > módulo antes de seguir para a próxima."* Isso foi seguido até aqui — mantenha.
@@ -179,9 +178,14 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [x] `DELETE /comunicados/:id/dispensa`
 - [x] `POST /comunicados/:id/leitura`
 
+### `/uploads` (§5.5) — completo
+
+- [x] `POST /uploads` — PNG, JPEG, WebP e PDF até 5 MB, conferidos pelo conteúdo
+- [x] `DELETE /uploads/:id` — só órfão, por quem enviou ou pelo SA
+- [x] `GET /uploads/:id/arquivo` *(fora da §5.5 — ver §5.5.1)*
+
 ### Ainda não iniciados
 
-- [ ] `/uploads` (§5.5) — tarefa 6b
 - [ ] `/autorizacoes` (§5.6) — tarefa 8
 - [ ] `/conflitos` (§5.7) — tarefa 7
 - [ ] `/comunicados/:id/participantes` e `/metricas` (§5.9) — tarefa 10
@@ -189,7 +193,7 @@ Fora da §11, mas necessário: **`uploads` (§5.5)**. Ver seção 6.
 - [ ] `/dashboard` e `/auditoria` (§5.11) — tarefa 9
 
 Módulos NestJS já registrados no `AppModule`, mas ainda **vazios**: `auditoria`,
-`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`, `uploads`.
+`autorizacoes`, `conflitos`, `dashboard`, `notificacoes`.
 
 ---
 
@@ -262,6 +266,14 @@ ele antes.
       semana ou lista é do front.
 - [x] **Dispensar o que já está dispensado troca a justificativa** e mantém o
       `dispensadoEm` da primeira dispensa. Decidido em 05/10/2026.
+- [x] **Anexo vai para o disco do servidor, atrás de `ArmazenamentoDeArquivos`.**
+      Decidido em 05/10/2026, com as regras na **§5.5.1**: pasta em
+      `UPLOADS_DIR`, nome em disco igual ao id do anexo, download só com
+      login (`GET /uploads/:id/arquivo`), tipo conferido pelos primeiros
+      bytes, "autor" do upload em `Anexo.enviadoPorId` (migration
+      `20261005171341_anexo_enviado_por`) e teto de 10 anexos por comunicado.
+      S3 foi descartado por ora: pediria SDK, credenciais e fornecedor que
+      ninguém escolheu. Trocar depois é uma classe nova, não uma reescrita.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
@@ -287,9 +299,14 @@ que resta, em ordem de urgência:
       pelo banco: `PATCH /usuarios/:id/credenciais` só mexe no e-mail. Como a
       matrícula virou login, vale decidir se essa rota passa a aceitá-la. Não
       trava nada.
-- [ ] **`POST /uploads` (§5.5)** entra depois da agenda e antes dos conflitos
-      (§11, passo 6b). Ao começar, decidir onde o arquivo é gravado, o tamanho
-      máximo e os tipos aceitos.
+- [ ] **Backup dos anexos em produção.** Os arquivos de `POST /uploads` ficam
+      numa pasta do servidor, e o banco guarda só o registro: backup só do
+      banco devolve comunicados com anexos que não abrem. Quando houver
+      servidor, seguir o checklist de `docs/pendencias-tecnicas.md`, item 14
+      (volume, backup conjunto, cópia fora da máquina, teste de restauração).
+      **Nada disso foi feito ainda** — depende de onde o sistema vai rodar.
+- [ ] **Limpeza de upload órfão.** Arquivo enviado e nunca vinculado fica para
+      sempre. Limpar por idade pede `Anexo.criadoEm`, que é mudança de schema.
 - [ ] **`LogAuditoria` da publicação (§6.2)** está em pé, mas para a tarefa 9:
       nenhuma escrita do sistema registra log ainda. Quando o módulo `auditoria`
       existir, varrer as escritas já feitas e acrescentar o log.
@@ -377,16 +394,38 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 6b: `uploads` (§5.5).** Antes de escrever, decidir com o dono do
-projeto onde o arquivo é gravado, o tamanho máximo e os tipos aceitos (seção 6).
-`Anexo.comunicadoId` já é nulável e `ComunicadosService.validarAnexos` já recusa
-anexo inexistente ou preso a outro comunicado — o upload só precisa criar o
-`Anexo` órfão que essas duas peças esperam.
+**Tarefa 7: `conflitos` (§5.7, §6.2 e §6.3)** — detecção, dry-run, publicação
+forçada e reavaliação. Fecha os passos 3, 4b e 4c da §6.2: o
+`POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não há
+o que confirmar. Peças que já existem:
 
-Depois vem a **tarefa 7 (conflitos)**, que fecha os passos 3, 4b e 4c da §6.2 —
-o `POST /comunicados/:id/publicar` já aceita `confirmarConflitos`, mas hoje não
-há o que confirmar. O seed já traz dois comunicados propositalmente sobrepostos
-como fixture dessa tarefa.
+- `SegmentacaoService.seIntersectam()` e `publicosSeCruzam()` — a regra da §2.2
+  de quando dois públicos se cruzam. Ver armadilha nº 1.
+- O seed traz dois comunicados **propositalmente sobrepostos** (Reunião de Pais
+  x Palestra sobre Vestibular) como fixture.
+- `ConflitoDeAgenda` (409) já está na tabela 4.1.
+
+A notificação `CONFLITO_DETECTADO` cai na mesma dívida das outras: o módulo de
+notificações é da tarefa 9.
+
+### O que a tarefa 6b deixou pronto
+
+As rotas da §5.5 estão em `src/uploads/`. O que vale saber antes de mexer ali:
+
+- **O arquivo vai para o disco, o registro para o banco.** `UPLOADS_DIR` no
+  `.env` diz a pasta (padrão: `uploads/` na raiz, fora do git). Tudo passa pela
+  interface `ArmazenamentoDeArquivos`; o nome em disco é o id do anexo.
+- **Ordem das escritas:** envio grava arquivo → linha; remoção apaga linha →
+  arquivo. Não inverta: é o que garante que nunca exista anexo sem arquivo.
+- **`pnpm uploads:conferir`** compara banco e pasta. Rode depois de restaurar
+  backup.
+- **O download é autenticado** (`GET /uploads/:id/arquivo`). O front não pode
+  usar a `url` direto em `<img src>`; precisa buscar com o token.
+- **Em produção, a pasta precisa de backup junto com o banco.** O checklist
+  completo está em `docs/pendencias-tecnicas.md`, item 14 — **não foi feito
+  ainda** e é a primeira coisa a ler quando houver servidor.
+- Os e2e gravam em pasta temporária (`UPLOADS_DIR` é trocado no topo de
+  `test/uploads.e2e-spec.ts`), nunca na sua pasta de uploads.
 
 ### O que a tarefa 6 deixou pronto
 

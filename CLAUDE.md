@@ -70,6 +70,7 @@ pnpm exec prisma studio       # inspeciona o banco
 pnpm build                    # build da API
 pnpm test                     # unit
 pnpm test:e2e                 # e2e
+pnpm uploads:conferir         # compara anexos do banco com a pasta de uploads
 ```
 
 Tudo roda da raiz. Exige Node >= 24.7 (o hash de senha usa `crypto.argon2`).

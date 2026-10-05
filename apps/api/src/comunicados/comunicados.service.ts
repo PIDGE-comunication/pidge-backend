@@ -36,6 +36,9 @@ const SELECAO_DE_SEGMENTOS = {
   },
 } as const;
 
+/** Teto de anexos por comunicado. Decidido em 05/10/2026 (§5.5.1). */
+const MAXIMO_DE_ANEXOS = 10;
+
 const AUTOR = { select: { id: true, nome: true, email: true } } as const;
 
 const CAMPOS_BASE = {
@@ -531,6 +534,13 @@ export class ComunicadosService {
   ): Promise<void> {
     if (anexosIds.length === 0) {
       return;
+    }
+
+    if (anexosIds.length > MAXIMO_DE_ANEXOS) {
+      throw new AnexoInvalido(
+        `Um comunicado aceita no máximo ${String(MAXIMO_DE_ANEXOS)} anexos.`,
+        { maximo: MAXIMO_DE_ANEXOS, enviados: anexosIds.length },
+      );
     }
 
     const anexos = await this.prisma.anexo.findMany({
