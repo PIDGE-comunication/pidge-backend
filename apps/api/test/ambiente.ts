@@ -25,6 +25,10 @@ export async function subirAplicacao(): Promise<Ambiente> {
   // A rotina de hora em hora arquivaria e apagaria dados no meio de um suite.
   // Quem testa a manutenção chama `ManutencaoService.executar()` direto.
   process.env.ROTINAS_HABILITADAS = 'false';
+  // Os suites fazem dezenas de logins por minuto do mesmo IP. Quem testa o
+  // limite (429) define valores baixos antes de subir a aplicação.
+  process.env.LOGIN_LIMITE_POR_IDENTIFICADOR ??= '1000';
+  process.env.LOGIN_LIMITE_POR_IP ??= '100000';
 
   const modulo = await Test.createTestingModule({
     imports: [AppModule],

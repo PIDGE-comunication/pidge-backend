@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { LimiteDeTentativasGuard, opcoesDoLimite } from './limite-de-tentativas';
 import { PapeisGuard } from './guards/papeis.guard';
 import { SenhaService } from './senha.service';
 import { TokenService } from './token.service';
@@ -32,9 +34,17 @@ import { TrocaDeSenhaGuard } from './guards/troca-de-senha.guard';
         return { secret, signOptions: { expiresIn: minutos * 60 } };
       },
     }),
+    // Limite de tentativas do login e do "esqueci a senha" (24/11/2026).
+    // Não é guard global: vale só onde o controller pede.
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: opcoesDoLimite,
+    }),
   ],
   controllers: [AuthController],
   providers: [
+    LimiteDeTentativasGuard,
     AuthService,
     SenhaService,
     TokenService,

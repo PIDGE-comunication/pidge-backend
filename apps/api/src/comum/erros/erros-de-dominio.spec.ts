@@ -24,6 +24,7 @@ import {
   JanelaInvalida,
   JustificativaObrigatoria,
   MatriculaEmUso,
+  MuitasTentativas,
   NaoEAutor,
   NivelIncompativel,
   NotificacaoNaoEncontrada,
@@ -81,6 +82,7 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   ['OPERACAO_NA_PROPRIA_CONTA', OperacaoNaPropriaConta],
   ['CURSO_INATIVO', CursoInativo],
   ['CREDENCIAL_INCOMPATIVEL', CredencialIncompativel],
+  ['MUITAS_TENTATIVAS', MuitasTentativas],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

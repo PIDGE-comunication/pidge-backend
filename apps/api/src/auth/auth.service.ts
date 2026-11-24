@@ -22,6 +22,7 @@ import {
 } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 
 /** Hash descartável, usado só para igualar o tempo de resposta do login. */
 const SENHA_FALSA = 'senha-que-nao-existe-para-igualar-o-tempo-de-resposta';
@@ -64,7 +65,26 @@ export class AuthService {
     private readonly relogio: RelogioService,
     @Inject(ENTREGADOR_DE_CREDENCIAIS)
     private readonly entregador: EntregadorDeCredenciais,
+    private readonly auditoria: AuditoriaService,
   ) {}
+
+  /**
+   * `LOGIN_FALHOU` (24/11/2026): tentativa contra uma conta que existe, com a
+   * senha errada ou a conta desativada. Ator nulo — ninguém se autenticou —,
+   * a conta como entidade e o IP da requisição. Nunca a senha tentada.
+   */
+  private async registrarFalha(
+    usuarioId: string,
+    motivo: 'SENHA_INCORRETA' | 'CONTA_DESATIVADA',
+  ): Promise<void> {
+    await this.auditoria.registrar({
+      acao: 'LOGIN_FALHOU',
+      entidade: 'Usuario',
+      entidadeId: usuarioId,
+      atorId: null,
+      depois: { motivo },
+    });
+  }
 
   async login(dto: LoginDto, sessao: DadosDaSessao): Promise<ResultadoDeLogin> {
     const usuario = await this.prisma.usuario.findFirst({
@@ -84,10 +104,12 @@ export class AuthService {
       dto.senha,
     );
     if (!senhaConfere) {
+      await this.registrarFalha(usuario.id, 'SENHA_INCORRETA');
       throw new CredenciaisInvalidas();
     }
 
     if (!usuario.ativo) {
+      await this.registrarFalha(usuario.id, 'CONTA_DESATIVADA');
       throw new ContaDesativada();
     }
 

@@ -7,6 +7,11 @@
  * nome aqui e chamar `AuditoriaService.registrar` na transação da escrita.
  */
 export const ACOES_DE_AUDITORIA = [
+  // Acesso (24/11/2026). Só a falha com conta existente: senha errada ou conta
+  // desativada. Identificador que não existe é ruído, e o limite de
+  // tentativas (429) já cuida dele.
+  'LOGIN_FALHOU',
+
   // Contas (§5.2)
   'USUARIO_CRIADO',
   'USUARIO_ATUALIZADO',
