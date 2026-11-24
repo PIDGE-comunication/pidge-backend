@@ -49,6 +49,9 @@ export const CODIGOS_DE_ERRO = {
 
   // Incorporado em 05/10/2026, com as rotas de notificação (§5.10).
   NOTIFICACAO_NAO_ENCONTRADA: HttpStatus.NOT_FOUND,
+
+  // Incorporado em 24/11/2026, com os relatórios de engajamento (§5.9).
+  RELATORIO_INDISPONIVEL: HttpStatus.CONFLICT,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoDeErro = keyof typeof CODIGOS_DE_ERRO;

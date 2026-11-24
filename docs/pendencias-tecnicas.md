@@ -38,7 +38,7 @@ Falta cobrir, quando as rotas existirem:
 
 | Situação | Regra | Erro | Tarefa |
 |---|---|---|---|
-| `GET /comunicados/:id/participantes` | autor + SA apenas (§5.9) | `SEM_PERMISSAO` (403) | 10 |
+| `GET /comunicados/:id/participantes` | autor + SA apenas (§5.9) | **feito na tarefa 10** com `garantirPodeEditar`, que responde `NAO_E_AUTOR` (403) — o mesmo código da edição, mais útil ao front que `SEM_PERMISSAO` | 10 |
 | `GET /conflitos/:id` | envolvidos + SA (§5.7) | `SEM_PERMISSAO` (403) | 7 |
 | `GET /autorizacoes/:id` | SA + GR autor (§5.6) | `SEM_PERMISSAO` (403) | 8 |
 

@@ -548,6 +548,7 @@ model RedefinicaoDeSenha {
 | `AUTORIZACAO_NAO_ENCONTRADA` | 404 | Id de solicitação de autorização inexistente |
 | `NOTIFICACAO_NAO_ENCONTRADA` | 404 | Id de notificação inexistente, ou de outro usuário |
 | `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
+| `RELATORIO_INDISPONIVEL` | 409 | Relatório (§5.9) de comunicado que não está `PUBLICADO` nem `ARQUIVADO`; `detalhes.status` diz qual é |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
 não tinha como responder "curso com alunos vinculados", "e-mail já cadastrado"
@@ -561,6 +562,9 @@ reusar `DISPENSA_NAO_PERMITIDA` impediria o front de distinguir os casos.
 `CONFLITO_NAO_ENCONTRADO` entrou no mesmo dia, com as rotas da §5.7, seguindo o
 padrão dos outros "id não existe". `AUTORIZACAO_NAO_ENCONTRADA` veio com as
 rotas da §5.6, pelo mesmo motivo, e `NOTIFICACAO_NAO_ENCONTRADA` com as da §5.10.
+`RELATORIO_INDISPONIVEL` entrou em 24/11/2026, com as rotas da §5.9: nenhum
+código da tabela dizia "este comunicado ainda não tem o que relatar", e
+`TRANSICAO_INVALIDA` falaria de uma transição que ninguém pediu.
 
 ---
 
@@ -908,6 +912,64 @@ Decidido em 05/10/2026, ao implementar as rotas.
 
 > **Decisão de escopo:** o enunciado diz que autores veem a lista dos seus comunicados. Recomendo permitir a **leitura de qualquer comunicado** para AD/GR (já previsto), mas manter `participantes` restrito ao autor + SA — a lista nominal de quem dispensou algo, com justificativa, é o dado mais sensível do sistema.
 
+#### 5.9.1 O que a tabela da §5.9 não dizia
+
+Decidido em 24/11/2026, ao implementar as rotas.
+
+- **O `status` de cada aluno é derivado do nível**, e não o `ItemAgenda.status`
+  cru — a leitura pura de um `OPCIONAL` cria item `CONFIRMADO` sem o aluno ter
+  marcado nada (§5.8.1), e quem nunca abriu um `INFORMATIVO` nem tem item:
+
+  | Nível | `status` possíveis |
+  |---|---|
+  | `OBRIGATORIO` | `CONFIRMADO`, `DISPENSADO` |
+  | `OPCIONAL` | `CONFIRMADO` (marcou: `marcadoEm` preenchido), `NAO_MARCADO` |
+  | `INFORMATIVO` | `null` — só a leitura (`lidoEm`) conta |
+
+  Um item `DISPENSADO` é sempre `DISPENSADO`, qualquer que seja o nível de
+  hoje: é o registro de um ato do aluno.
+- **Quem entra na lista:** o público atual (as matrículas que o comunicado
+  alcança hoje, no ano letivo dele) **mais** quem saiu do público e deixou
+  registro — leitura, marcação ou dispensa —, com `noPublicoAtual: false`.
+  Transferido, desativado e excluído continuam aparecendo com a dispensa que
+  fizeram, porque a §10, item 6, manda guardar as justificativas. Item
+  automático intocado não é registro: quem saiu sem ter feito nada sai da lista.
+- **As métricas contam só o público atual.** `alcance` é o tamanho dele, e as
+  taxas são sobre ele.
+- **Só há relatório de `PUBLICADO` e `ARQUIVADO`.** Nos outros status ninguém
+  tem agenda ainda; as três rotas respondem `409 RELATORIO_INDISPONIVEL`. Para
+  ver o alcance antes de publicar existe `POST /segmentos/previa`.
+- **Gestor que não é o autor recebe `403 NAO_E_AUTOR`** em `participantes` e
+  `exportar` — é a regra de posse da edição. `metricas` é de qualquer gestor:
+  só tem números.
+- **Filtros de `participantes` e `exportar`:** `status` (`CONFIRMADO`,
+  `DISPENSADO`, `NAO_MARCADO`), `lido` (`true`/`false`), `cursoId`, `serie`,
+  `turno` (da matrícula do aluno no ano do comunicado) e `busca` (nome, sem
+  acento nem caixa, ou matrícula). `ordenarPor` aceita `nome` (padrão),
+  `turma`, `status` e `lidoEm`; `ordem` é `asc` por padrão, e o que não tem
+  valor (não leu, sem status) vai sempre para o fim.
+- **Cada participante** traz `aluno { id, nome, matricula, ativo }`,
+  `turma { codigo, cursoId, curso, serie, turno }` (`codigo` no formato da
+  escola: `DS1M`, `ADM2T`), `status`, `justificativa` e `dispensadoEm` (só
+  quando `DISPENSADO`), `marcadoEm`, `lidoEm` e `noPublicoAtual`.
+- **`GET /metricas`** responde `{ comunicadoId, nivel, status, alcance,
+  confirmados, dispensados, naoMarcados, lidos, taxaLeitura, quebraPorTurma }`.
+  `taxaLeitura` é `lidos / alcance`, de 0 a 1, com quatro casas (zero sem
+  alcance). `quebraPorTurma` repete os números por turma, ordenada pelo código.
+- **A exportação é a mesma lista**, com os mesmos filtros e sem página.
+  `?formato=xlsx` (padrão) ou `csv`. O CSV sai no formato que o Excel em
+  português abre direto: separador `;`, UTF-8 com BOM e CRLF. Colunas:
+  Matrícula, Nome, Turma, Status, Lido em, Marcado em, Dispensado em,
+  Justificativa, No público atual, Conta ativa — datas em
+  `dd/mm/aaaa hh:mm`, no fuso da escola.
+- **A planilha leva a justificativa**, e por isso **cada exportação grava
+  `PARTICIPANTES_EXPORTADOS` no log de auditoria** (§5.11.1): quem baixou, o
+  formato, os filtros e a quantidade de linhas — nunca o conteúdo. A resposta
+  vem com `Cache-Control: private, no-store`.
+- **Célula que começa com `=`, `+`, `-`, `@`, tab ou CR ganha um apóstrofo na
+  frente** (injeção de fórmula, recomendação da OWASP). A justificativa é texto
+  livre do aluno e, sem isso, viraria fórmula ao abrir a planilha.
+
 ### 5.10 Notificações — `/notificacoes`
 
 | Método | Rota | Acesso | Descrição |
@@ -1028,13 +1090,17 @@ estas:
 |---|---|
 | `Usuario` | `USUARIO_CRIADO`, `USUARIO_ATUALIZADO`, `USUARIO_CREDENCIAIS_ALTERADAS`, `USUARIO_SENHA_RESETADA`, `USUARIO_STATUS_ALTERADO`, `USUARIO_EXCLUIDO` |
 | `ImportacaoDeUsuarios` | `USUARIOS_IMPORTADOS` — um log por importação, com os totais |
-| `Comunicado` | `COMUNICADO_PUBLICADO`, `COMUNICADO_DESPUBLICADO`, `COMUNICADO_ARQUIVADO`, `COMUNICADO_EXCLUIDO` |
+| `Comunicado` | `COMUNICADO_PUBLICADO`, `COMUNICADO_DESPUBLICADO`, `COMUNICADO_ARQUIVADO`, `COMUNICADO_EXCLUIDO`, `PARTICIPANTES_EXPORTADOS` |
 | `ItemAgenda` | `DISPENSA_REGISTRADA`, `DISPENSA_CANCELADA` |
 | `Conflito` | `CONFLITO_REGISTRADO`, `CONFLITO_CONVIVENCIA_AUTORIZADA` |
 | `SolicitacaoAutorizacao` | `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_CANCELADA`, `AUTORIZACAO_APROVADA`, `AUTORIZACAO_RECUSADA` |
 
 **Ficam de fora, de propósito:** criar e editar comunicado, marcar e desmarcar
 agenda, leitura, uploads, cursos, anos letivos e login.
+
+**A única leitura auditada é `PARTICIPANTES_EXPORTADOS`** (24/11/2026, §5.9.1):
+ela tira do sistema a lista nominal com as justificativas, e o log registra
+quem a levou. O payload tem o formato, os filtros e o número de linhas.
 
 - **O log guarda o estado relevante antes e depois**, em `payloadAntes` e
   `payloadDepois`. **Nunca** senha, hash, token ou o texto de uma justificativa
@@ -1249,6 +1315,7 @@ src/
 ├─ uploads/
 ├─ auditoria/       # interceptor + consulta
 ├─ dashboard/
+├─ relatorios/      # participantes, exportação e métricas (§5.9)
 └─ comum/           # filtros de exceção, pipes, paginação, prisma.service
 ```
 

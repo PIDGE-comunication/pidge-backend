@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-const FUSO_DA_ESCOLA = 'America/Sao_Paulo';
+/** O fuso da borda. Exportado para quem formata data para gente ler (planilhas). */
+export const FUSO_DA_ESCOLA = 'America/Sao_Paulo';
 
 /**
  * Fonte única de "agora".

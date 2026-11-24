@@ -22,6 +22,10 @@ export const ACOES_DE_AUDITORIA = [
   'COMUNICADO_ARQUIVADO',
   'COMUNICADO_EXCLUIDO',
 
+  // Relatórios (§5.9.1). É leitura, e não escrita, mas tira do sistema a
+  // lista nominal com as justificativas: fica registrado quem levou os dados.
+  'PARTICIPANTES_EXPORTADOS',
+
   // Dispensas (§6.4)
   'DISPENSA_REGISTRADA',
   'DISPENSA_CANCELADA',

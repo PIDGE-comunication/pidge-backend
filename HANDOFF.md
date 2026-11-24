@@ -3,8 +3,9 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-10-05 · branch `main`, com as tarefas 1 a 9
-commitadas · próximo passo: **tarefa 10, relatórios de participantes** (a última)
+**Última atualização:** 2026-11-24 · tarefas 1 a 10 feitas (a 10 na branch
+`tarefa-10-relatorios`) · a §11 da especificação acabou · próximo passo:
+**tarefa 11, regras pendentes** — ver seção 3
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -55,11 +56,11 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 473 unitários
-pnpm test:e2e                 # 368 e2e, exigem Postgres no ar
+pnpm test                     # 523 unitários
+pnpm test:e2e                 # 392 e2e, exigem Postgres no ar
 ```
 
-Os três passaram em 2026-10-05, nestes números exatos. Se você clonou e algum
+Os três passaram em 2026-11-24, nestes números exatos, com Node 26.13.1 (LTS). Se você clonou e algum
 falha antes de você escrever qualquer linha, o problema é de ambiente (Postgres
 fora do ar, `.env` incompleto, migrations não aplicadas) — não de código.
 
@@ -103,10 +104,31 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] **7. `conflitos`** — detecção, dry-run, publicação forçada, reavaliação
 - [x] **8. `autorizacoes` do grêmio**
 - [x] **9. `notificacoes` + `auditoria` + `dashboard`**
-- [ ] **10. Relatórios de participantes e exportações**
+- [x] **10. Relatórios de participantes e exportações** *(branch `tarefa-10-relatorios`)*
 
 > A §11 termina dizendo: *"Cada etapa deve sair com testes e2e das rotas do
 > módulo antes de seguir para a próxima."* Isso foi seguido até aqui — mantenha.
+
+### Depois da §11: o que falta para o uso real
+
+Levantado em 24/11/2026 e decidido com o dono do projeto, uma pergunta por vez.
+São três blocos, cada um numa branch e num PR, nesta ordem:
+
+- [ ] **11. Regras pendentes** (`tarefa-11-regras-pendentes`) — o fan-out para
+      de apagar histórico, reativação repõe a agenda, notificações novas
+      (`EVENTO_CANCELADO`, `EVENTO_ALTERADO`, obrigatório para quem chega
+      depois), arquivar cancela o evento futuro, `COMUNICADO_EDITADO` na
+      auditoria, proteção da própria conta do SA, troca de matrícula, curso
+      inativo, rotina de hora em hora (arquivamento, órfãos, retenção),
+      painel do SA com os comunicados dele e `Notificacao.entidadeId`.
+- [ ] **12. Produção** (`tarefa-12-producao`) — limite de tentativas no login,
+      helmet, `GET /saude`, `trust proxy`, validação do `.env`, Dockerfile,
+      compose de produção com Caddy (HTTPS) e o backup conjunto de banco e
+      uploads, para uma VPS Linux.
+- [ ] **13. Contrato** (`tarefa-13-contrato`) — OpenAPI gerado do código
+      (`@nestjs/swagger`), datas sempre em UTC `Z`, erros de validação por
+      campo e em português, `corpo` em Markdown com limite, e os docs do
+      front (`pidge-frontend/docs`) refeitos a partir do código.
 
 ---
 
@@ -216,12 +238,13 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 - [x] `GET /dashboard` — um formato por papel (§5.11.1)
 - [x] `GET /auditoria` — só SA
 
-### Ainda não iniciados
+### Relatórios (§5.9) — completo
 
-- [ ] `/comunicados/:id/participantes`, `/participantes/exportar` e `/metricas`
-      (§5.9) — tarefa 10
+- [x] `GET /comunicados/:id/participantes` — autor / SA, status derivado do nível
+- [x] `GET /comunicados/:id/participantes/exportar` — XLSX ou CSV, auditado
+- [x] `GET /comunicados/:id/metricas` — qualquer gestor
 
-Não há mais módulo vazio no `AppModule`.
+Todas as rotas da especificação existem. Não há módulo vazio no `AppModule`.
 
 ---
 
@@ -326,6 +349,14 @@ ele antes.
 - [x] **O formato do `GET /dashboard`** foi aprovado em 05/10/2026 e está na
       §5.11.1. `NOTIFICACAO_NAO_ENCONTRADA` (404) é o 16º código extra da
       tabela 4.1.
+- [x] **Relatórios (tarefa 10), decididos em 24/11/2026 e escritos na
+      §5.9.1:** o `status` do participante é derivado do nível (não o
+      `ItemAgenda.status` cru); a lista é o público atual mais quem saiu dele
+      deixando leitura, marcação ou dispensa (`noPublicoAtual: false`); as
+      métricas contam só o público atual; só há relatório de `PUBLICADO` e
+      `ARQUIVADO` (senão `409 RELATORIO_INDISPONIVEL`, o 17º código extra da
+      tabela 4.1); a exportação leva a justificativa e cada download grava
+      `PARTICIPANTES_EXPORTADOS` no log — a única leitura auditada.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
@@ -451,28 +482,35 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 10: relatórios de participantes e exportações (§5.9).** É a última da
-§11. Três rotas, todas sob `/comunicados/:id`:
+**Tarefa 11: regras pendentes.** A lista do que entra está na seção 3; o
+detalhe de cada decisão será escrito na especificação à medida que for
+implementado. Comece pelo fan-out — hoje `FanOutService.ressincronizarAluno`
+apaga **todos** os itens automáticos do ano que não estão mais em exibição,
+inclusive de eventos que já passaram, levando junto dispensa e justificativa.
+A regra decidida: comunicado encerrado nunca é tocado; item com leitura ou
+dispensa sai da agenda (`automatico = false`, `marcadoEm = null`) mas a linha
+fica.
 
-| Rota | Acesso | O que faz |
-|---|---|---|
-| `GET /participantes` | autor / SA | lista paginada de alunos com `status`, `justificativa`, `lidoEm` |
-| `GET /participantes/exportar` | autor / SA | CSV/XLSX da mesma lista |
-| `GET /metricas` | AD/GR/SA | `alcance`, `confirmados`, `dispensados`, `lidos`, `taxaLeitura`, `quebraPorTurma` |
+### O que a tarefa 10 deixou pronto
 
-O que já existe e deve ser reusado:
+Tudo em `src/relatorios/`. O que vale saber antes de mexer ali:
 
-- **`exceljs` e `csv-parse` já são dependências** (a importação os usa), e
-  `PlanilhaService` já lê os dois formatos.
-- **A justificativa é o dado mais sensível do sistema** (§5.9 e §10, item 6):
-  só o autor e o Super Admin a leem. `ComunicadoPolicyService.garantirPodeEditar`
-  é exatamente essa regra de posse.
-- **O público de um comunicado** vem de `SegmentacaoService.filtroDeMatriculas`.
-  Aluno do público que nunca abriu um informativo **não tem `ItemAgenda`** —
-  a lista de participantes precisa partir das matrículas, não dos itens, pelo
-  mesmo motivo do contador de não lidos (item 17 das pendências).
-- A notificação `DISPENSA_REGISTRADA` já aponta para
-  `/comunicados/:id/participantes`.
+- **As regras são funções puras**, em `engajamento.ts` (status derivado,
+  filtro, ordenação, contagem) e `planilha-de-participantes.ts` (CSV, XLSX,
+  injeção de fórmula). O service só carrega do banco e monta o universo.
+- **O universo é montado inteiro em memória** e filtrado, ordenado e
+  paginado ali. É o que garante que lista, planilha e métricas contem a mesma
+  coisa. Na escala de uma escola (centenas a poucos milhares de alunos por
+  comunicado) é barato; se um dia não for, a paginação desce para o banco.
+- **O status nunca é o `ItemAgenda.status` cru.** Leitura pura de `OPCIONAL`
+  nasce `CONFIRMADO` no banco; no relatório é `NAO_MARCADO`. Há teste para
+  isso nos dois níveis (unitário e e2e).
+- **Quem saiu do público e não fez nada sai da lista.** Só fica quem tem
+  leitura, marcação ou dispensa (`temInteracao`).
+- **O código de turma** (`DS1M`) vem de `turma.ts`, que pode ser reusado onde
+  mais o front precisar dele.
+- **`FUSO_DA_ESCOLA` passou a ser exportado** por `relogio.service.ts`, para a
+  planilha formatar datas no fuso da escola.
 
 ### O que a tarefa 9 deixou pronto
 
