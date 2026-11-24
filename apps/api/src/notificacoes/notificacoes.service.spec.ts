@@ -7,7 +7,7 @@ import { Papel, Prisma } from '@prisma/client';
 import { ListarNotificacoesDto } from './dto/listar-notificacoes.dto';
 import { NotificacoesService } from './notificacoes.service';
 import type { ConteudoDaNotificacao } from './tipos';
-import { LINKS } from './tipos';
+import { ALVOS, LINKS } from './tipos';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import { NotificacaoNaoEncontrada } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
@@ -31,6 +31,8 @@ const CONTEUDO: ConteudoDaNotificacao = {
   titulo: 'Conflito de agenda',
   mensagem: 'Dois eventos no mesmo horário.',
   linkRelativo: '/conflitos?conflito=uuid',
+  entidade: 'Conflito',
+  entidadeId: 'uuid',
 };
 
 function clienteFalso() {
@@ -187,15 +189,16 @@ describe('NotificacoesService — marcar como lida', () => {
     });
   });
 
-  it('por link, marca só as do usuário que apontam para lá', async () => {
+  it('por entidade, marca só as do usuário sobre aquela entidade', async () => {
     const { servico, prisma } = montar();
 
-    await servico.marcarLidasPorLink(USUARIO.id, LINKS.conflito('uuid-c'));
+    await servico.marcarLidasDaEntidade(USUARIO.id, 'Conflito', 'uuid-c');
 
     expect(prisma.notificacao.updateMany).toHaveBeenCalledWith({
       where: {
         usuarioId: USUARIO.id,
-        linkRelativo: '/conflitos?conflito=uuid-c',
+        entidade: 'Conflito',
+        entidadeId: 'uuid-c',
         lidaEm: null,
       },
       data: { lidaEm: AGORA },
@@ -209,5 +212,36 @@ describe('LINKS', () => {
     expect(LINKS.participantes('c')).toBe('/comunicados/c/participantes');
     expect(LINKS.conflito('x')).toBe('/conflitos?conflito=x');
     expect(LINKS.autorizacao('a')).toBe('/autorizacoes/a');
+    expect(LINKS.agenda()).toBe('/agenda');
+  });
+});
+
+describe('ALVOS', () => {
+  it('leva link e entidade juntos, para nunca divergirem', () => {
+    expect(ALVOS.comunicado('c')).toEqual({
+      linkRelativo: '/comunicados/c',
+      entidade: 'Comunicado',
+      entidadeId: 'c',
+    });
+    expect(ALVOS.participantes('c')).toEqual({
+      linkRelativo: '/comunicados/c/participantes',
+      entidade: 'Comunicado',
+      entidadeId: 'c',
+    });
+    expect(ALVOS.agendaDoComunicado('c')).toEqual({
+      linkRelativo: '/agenda',
+      entidade: 'Comunicado',
+      entidadeId: 'c',
+    });
+    expect(ALVOS.conflito('x')).toEqual({
+      linkRelativo: '/conflitos?conflito=x',
+      entidade: 'Conflito',
+      entidadeId: 'x',
+    });
+    expect(ALVOS.autorizacao('a')).toEqual({
+      linkRelativo: '/autorizacoes/a',
+      entidade: 'SolicitacaoAutorizacao',
+      entidadeId: 'a',
+    });
   });
 });

@@ -105,11 +105,32 @@ export class AtualizarUsuarioDto {
   turno?: Turno;
 }
 
-/** `PATCH /usuarios/:id/credenciais` — altera o login e derruba as sessões. */
+/**
+ * `PATCH /usuarios/:id/credenciais` — altera o login e derruba as sessões.
+ *
+ * Desde 24/11/2026 troca também a matrícula — o login do aluno, para corrigir
+ * erro de digitação da secretaria — e aceita `email: null` para tirar o
+ * e-mail de um aluno. Pelo menos um dos dois precisa vir. As regras por papel
+ * (matrícula só de aluno; gestão não fica sem e-mail) estão no service.
+ */
 export class AtualizarCredenciaisDto {
+  /** `null` remove o e-mail; ausente não mexe nele. */
+  @ValidateIf((dto: AtualizarCredenciaisDto) => dto.email !== null && dto.email !== undefined)
   @Transform(minusculo)
   @IsEmail({}, { message: 'Informe um e-mail válido.' })
-  email!: string;
+  email?: string | null;
+
+  // Validada quando vem — e também quando nenhum dos dois veio, para o 400
+  // dizer o que falta.
+  @ValidateIf(
+    (dto: AtualizarCredenciaisDto) =>
+      dto.matricula !== undefined || dto.email === undefined,
+  )
+  @Transform(aparar)
+  @IsString({ message: 'Informe o e-mail, a matrícula ou os dois.' })
+  @IsNotEmpty({ message: 'A matrícula não pode ser vazia.' })
+  @MaxLength(30)
+  matricula?: string;
 }
 
 /** `PATCH /usuarios/:id/status`. */

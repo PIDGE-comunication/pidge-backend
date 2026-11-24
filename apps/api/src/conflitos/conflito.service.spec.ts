@@ -338,6 +338,8 @@ describe('ConflitoService.registrar', () => {
         titulo: 'Conflito de agenda',
         mensagem: '"Palestra" foi publicado no mesmo horário de "Reunião de pais".',
         linkRelativo: '/conflitos?conflito=uuid-conflito',
+        entidade: 'Conflito',
+        entidadeId: 'uuid-conflito',
       },
       tx,
     );
@@ -472,6 +474,8 @@ describe('ConflitoService.reavaliar', () => {
         titulo: 'Conflito resolvido',
         mensagem: '"A" e "B" não disputam mais o mesmo horário.',
         linkRelativo: '/conflitos?conflito=uuid-conflito',
+        entidade: 'Conflito',
+        entidadeId: 'uuid-conflito',
       },
       tx,
     );

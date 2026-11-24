@@ -431,3 +431,60 @@ export class RelatorioIndisponivel extends ErroDeDominio {
     );
   }
 }
+
+/**
+ * 422 — Super Admin tentando desativar ou excluir a própria conta. Protege o
+ * último SA de trancar o sistema: só um SA ativo age sobre um SA, então o
+ * último nunca consegue se derrubar. Incorporado em 24/11/2026.
+ */
+export class OperacaoNaPropriaConta extends ErroDeDominio {
+  constructor(
+    mensagem = 'Esta operação não pode ser feita na própria conta.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'OPERACAO_NA_PROPRIA_CONTA',
+      mensagem,
+      CODIGOS_DE_ERRO.OPERACAO_NA_PROPRIA_CONTA,
+      detalhes,
+    );
+  }
+}
+
+/**
+ * 422 — matrícula nova, transferência ou linha de importação para um curso
+ * desativado. Quem já estava matriculado nele segue normalmente.
+ * Incorporado em 24/11/2026.
+ */
+export class CursoInativo extends ErroDeDominio {
+  constructor(
+    mensagem = 'Este curso está desativado e não aceita matrícula nova.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'CURSO_INATIVO',
+      mensagem,
+      CODIGOS_DE_ERRO.CURSO_INATIVO,
+      detalhes,
+    );
+  }
+}
+
+/**
+ * 422 — credencial que não combina com o papel da conta: matrícula para quem
+ * não é aluno, ou conta de gestão sem e-mail (o e-mail é o login dela).
+ * Incorporado em 24/11/2026.
+ */
+export class CredencialIncompativel extends ErroDeDominio {
+  constructor(
+    mensagem = 'Esta credencial não se aplica a este tipo de conta.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'CREDENCIAL_INCOMPATIVEL',
+      mensagem,
+      CODIGOS_DE_ERRO.CREDENCIAL_INCOMPATIVEL,
+      detalhes,
+    );
+  }
+}

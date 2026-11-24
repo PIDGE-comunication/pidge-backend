@@ -71,6 +71,8 @@ function item(extra: Record<string, unknown> = {}) {
       inicioEvento: AGORA,
       fimEvento: AGORA,
       local: null,
+      status: StatusComunicado.PUBLICADO,
+      atualizadoEm: ANTES,
     },
     ...extra,
   };
@@ -97,8 +99,14 @@ function montar(nivel: NivelObrig = NivelObrig.OPCIONAL, inicioEvento?: Date | n
     (acao: (tx: typeof prisma) => Promise<unknown>) => acao(prisma),
   );
 
-  const politica = { garantirPodeVer: jest.fn().mockResolvedValue(undefined) };
-  const notificacoes = { notificar: jest.fn().mockResolvedValue(1) };
+  const politica = {
+    garantirPodeVer: jest.fn().mockResolvedValue(undefined),
+    garantirPodeAgir: jest.fn().mockResolvedValue(undefined),
+  };
+  const notificacoes = {
+    notificar: jest.fn().mockResolvedValue(1),
+    marcarLidasDaEntidade: jest.fn().mockResolvedValue(0),
+  };
   const auditoria = { registrar: jest.fn().mockResolvedValue(undefined) };
 
   const servico = new AgendaService(
@@ -173,6 +181,8 @@ describe('AgendaService — leitura da agenda', () => {
           status: StatusItemAgenda.CONFIRMADO,
           comunicado: {
             deletadoEm: null,
+            // Arquivado não é "próximo": arquivar cancela o evento (§5.8.3).
+            status: StatusComunicado.PUBLICADO,
             inicioEvento: { not: null },
             fimEvento: { gte: AGORA },
           },
@@ -190,6 +200,49 @@ describe('AgendaService — leitura da agenda', () => {
 
     expect(ics).toContain('UID:uuid-item@pidge\r\n');
     expect(ics).toContain('DTSTAMP:20260901T120000Z\r\n');
+    expect(ics).not.toContain('STATUS:CANCELLED');
+  });
+
+  it('arquivado antes do evento sai no ICS como cancelado (§5.8.3)', async () => {
+    const { servico, prisma } = montar();
+    prisma.itemAgenda.findMany.mockResolvedValue([
+      item({
+        comunicado: {
+          ...item().comunicado,
+          status: StatusComunicado.ARQUIVADO,
+          inicioEvento: AGORA,
+          atualizadoEm: ANTES,
+        },
+      }),
+    ]);
+
+    const ics = await servico.exportarIcs(ALUNO);
+
+    expect(ics).toContain('STATUS:CANCELLED\r\nSEQUENCE:1\r\n');
+  });
+
+  it('o item diz se o evento foi cancelado: arquivado antes, sim; depois, não', async () => {
+    const { servico, prisma } = montar();
+    const arquivado = (atualizadoEm: Date) =>
+      item({
+        comunicado: {
+          ...item().comunicado,
+          status: StatusComunicado.ARQUIVADO,
+          inicioEvento: AGORA,
+          atualizadoEm,
+        },
+      });
+    prisma.itemAgenda.findMany.mockResolvedValue([
+      arquivado(ANTES),
+      arquivado(new Date('2026-09-02T00:00:00.000Z')),
+    ]);
+
+    const [cancelado, aconteceu] = await servico.listar(new ListarAgendaDto(), ALUNO);
+
+    expect(cancelado.comunicado.eventoCancelado).toBe(true);
+    expect(aconteceu.comunicado.eventoCancelado).toBe(false);
+    // `atualizadoEm` é detalhe de cálculo e não sai na resposta.
+    expect(cancelado.comunicado).not.toHaveProperty('atualizadoEm');
   });
 });
 
@@ -204,23 +257,46 @@ describe('AgendaService — acesso ao comunicado', () => {
     expect(prisma.itemAgenda.upsert).not.toHaveBeenCalled();
   });
 
-  it('toda ação passa pela política de leitura do comunicado', async () => {
+  it('marcar, desmarcar e dispensar passam pela política de agir (§5.8.3)', async () => {
     const acoes: Array<(s: AgendaService) => Promise<unknown>> = [
       (s) => s.marcar(COMUNICADO, ALUNO),
       (s) => s.desmarcar(COMUNICADO, ALUNO),
       (s) => s.dispensar(COMUNICADO, { justificativa: 'Consulta médica' }, ALUNO),
       (s) => s.cancelarDispensa(COMUNICADO, ALUNO),
-      (s) => s.registrarLeitura(COMUNICADO, ALUNO),
     ];
 
     for (const acao of acoes) {
       const { servico, prisma, politica } = montar();
-      politica.garantirPodeVer.mockRejectedValue(new SemPermissao());
+      politica.garantirPodeAgir.mockRejectedValue(new SemPermissao());
 
       await expect(acao(servico)).rejects.toThrow(SemPermissao);
       expect(prisma.itemAgenda.upsert).not.toHaveBeenCalled();
       expect(prisma.itemAgenda.updateMany).not.toHaveBeenCalled();
+      expect(politica.garantirPodeVer).not.toHaveBeenCalled();
     }
+  });
+
+  it('a leitura passa pela política de ver, que inclui o arquivado da agenda', async () => {
+    const { servico, prisma, politica } = montar();
+    politica.garantirPodeVer.mockRejectedValue(new SemPermissao());
+
+    await expect(servico.registrarLeitura(COMUNICADO, ALUNO)).rejects.toThrow(
+      SemPermissao,
+    );
+    expect(prisma.itemAgenda.upsert).not.toHaveBeenCalled();
+    expect(politica.garantirPodeAgir).not.toHaveBeenCalled();
+  });
+
+  it('ler marca como lidas as notificações daquele comunicado', async () => {
+    const { servico, notificacoes } = montar();
+
+    await servico.registrarLeitura(COMUNICADO, ALUNO);
+
+    expect(notificacoes.marcarLidasDaEntidade).toHaveBeenCalledWith(
+      ALUNO.id,
+      'Comunicado',
+      COMUNICADO,
+    );
   });
 });
 
@@ -264,7 +340,17 @@ describe('AgendaService.marcar', () => {
     await servico.marcar(COMUNICADO, ALUNO);
 
     expect(prisma.itemAgenda.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: CHAVE, data: { marcadoEm: AGORA } }),
+      // Marcar também derruba a dispensa antiga de quando o comunicado era
+      // obrigatório (§5.8.3); numa linha de leitura pura, é inócuo.
+      expect.objectContaining({
+        where: CHAVE,
+        data: {
+          marcadoEm: AGORA,
+          status: StatusItemAgenda.CONFIRMADO,
+          justificativa: null,
+          dispensadoEm: null,
+        },
+      }),
     );
   });
 
@@ -367,6 +453,8 @@ describe('AgendaService.dispensar', () => {
         titulo: 'Dispensa registrada',
         mensagem: 'Aluno justificou a ausência em "Simulado".',
         linkRelativo: `/comunicados/${COMUNICADO}/participantes`,
+        entidade: 'Comunicado',
+        entidadeId: COMUNICADO,
       },
       prisma,
     );

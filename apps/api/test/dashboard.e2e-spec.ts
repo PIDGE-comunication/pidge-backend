@@ -355,8 +355,12 @@ describe('Dashboard (e2e)', () => {
         'conflitosRecentes',
         'entregasPendentes',
         'filaDeAutorizacoes',
+        // Desde 24/11/2026 o SA também vê os comunicados dele.
+        'meusComunicados',
         'notificacoesNaoLidas',
         'papel',
+        'proximosEventos',
+        'ultimosComunicados',
         'usuarios',
       ]);
       expect(Object.keys(painel.usuarios as object).sort()).toEqual([

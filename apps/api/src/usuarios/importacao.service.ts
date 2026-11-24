@@ -100,6 +100,8 @@ interface Indices {
   porEmail: Map<string, ContaExistente>;
   porMatricula: Map<string, ContaExistente>;
   anosMatriculados: Map<string, Set<number>>;
+  /** Id → sigla dos cursos desativados, que não aceitam matrícula nova. */
+  cursosInativos: Map<string, string>;
 }
 
 /** Campos de aluno já estreitados a partir de `LinhaValidada`. */
@@ -304,7 +306,10 @@ export class ImportacaoService {
     const conta = indices.porMatricula.get(dados.matricula);
 
     if (conta === undefined) {
-      return this.matricularContaNova(validada, dados, indices);
+      return (
+        this.recusarCursoInativo(dados, indices) ??
+        this.matricularContaNova(validada, dados, indices)
+      );
     }
 
     // Conta que esta mesma importação está criando: a linha é repetida.
@@ -324,6 +329,11 @@ export class ImportacaoService {
       return { tipo: 'ignorar' };
     }
 
+    const recusa = this.recusarCursoInativo(dados, indices);
+    if (recusa !== null) {
+      return recusa;
+    }
+
     anos.add(dados.anoLetivo);
     indices.anosMatriculados.set(conta.id, anos);
 
@@ -338,6 +348,25 @@ export class ImportacaoService {
         turno: dados.turno,
       },
     };
+  }
+
+  /**
+   * Curso desativado não aceita matrícula nova (decidido em 24/11/2026). Só é
+   * chamado quando a linha criaria matrícula: reimportar quem já está
+   * matriculado num curso desativado continua dando "ignorado".
+   */
+  private recusarCursoInativo(
+    dados: DadosDeAlunoValidados,
+    indices: Indices,
+  ): Veredito | null {
+    const sigla = indices.cursosInativos.get(dados.cursoId);
+
+    return sigla === undefined
+      ? null
+      : {
+          tipo: 'erro',
+          motivo: `O curso ${sigla} está desativado e não aceita matrícula nova.`,
+        };
   }
 
   /**
@@ -619,12 +648,16 @@ export class ImportacaoService {
    * dela, e reaproveitar o número daria a outra pessoa o login do antecessor.
    */
   private async indexarContas(): Promise<Indices> {
-    const [usuarios, perfis] = await Promise.all([
+    const [usuarios, perfis, inativos] = await Promise.all([
       this.prisma.usuario.findMany({
         select: { id: true, email: true, matricula: true, papel: true },
       }),
       this.prisma.perfilAluno.findMany({
         select: { usuarioId: true, anoLetivo: true },
+      }),
+      this.prisma.curso.findMany({
+        where: { ativo: false },
+        select: { id: true, sigla: true },
       }),
     ]);
 
@@ -655,6 +688,10 @@ export class ImportacaoService {
       anosMatriculados.set(perfil.usuarioId, anos);
     }
 
-    return { porEmail, porMatricula, anosMatriculados };
+    const cursosInativos = new Map(
+      inativos.map((curso) => [curso.id, curso.sigla]),
+    );
+
+    return { porEmail, porMatricula, anosMatriculados, cursosInativos };
   }
 }

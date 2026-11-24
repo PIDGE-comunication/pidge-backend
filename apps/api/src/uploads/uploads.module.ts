@@ -22,5 +22,7 @@ import { SegmentacaoModule } from '../comunicados/segmentacao.module';
     ArmazenamentoEmDisco,
     { provide: ARMAZENAMENTO_DE_ARQUIVOS, useExisting: ArmazenamentoEmDisco },
   ],
+  // A rotina de manutenção apaga o arquivo do anexo órfão.
+  exports: [ARMAZENAMENTO_DE_ARQUIVOS],
 })
 export class UploadsModule {}

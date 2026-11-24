@@ -15,12 +15,23 @@ import type { UsuarioAutenticado } from '../auth/tipos';
 
 /** O mínimo que a política precisa saber sobre o comunicado. */
 export interface ComunicadoParaPolitica {
+  /**
+   * Com o id, `garantirPodeVer` também deixa o aluno abrir o que está na
+   * agenda dele fora da janela de exibição ou já arquivado (§5.8.3).
+   */
+  id?: string;
   autorId: string;
   status: StatusComunicado;
   inicioExibicao: Date;
   fimExibicao: Date;
   segmentos: Segmento[];
 }
+
+/** O que o aluno ainda abre pela agenda, mesmo sem poder agir (§5.8.3). */
+const STATUS_VISIVEIS_NA_AGENDA: readonly StatusComunicado[] = [
+  StatusComunicado.PUBLICADO,
+  StatusComunicado.ARQUIVADO,
+];
 
 /**
  * Posse e escopo por recurso — o `PolicyGuard` da §4, realizado como service.
@@ -40,10 +51,13 @@ export class ComunicadoPolicyService {
   ) {}
 
   /**
-   * Quem pode abrir um comunicado.
+   * Quem pode **abrir** um comunicado — `GET /comunicados/:id`, os anexos dele
+   * e o registro de leitura.
    *
-   * Gestão vê tudo (§7). Aluno só vê publicado, dentro da janela de exibição e
-   * se estiver no público-alvo (§5.4).
+   * Gestão vê tudo (§7). Aluno vê o que pode agir sobre (`garantirPodeAgir`) e,
+   * além disso, o que está na agenda dele — mesmo fora da janela de exibição
+   * ou já arquivado (decidido em 24/11/2026, §5.8.3). Sem isso, o histórico da
+   * agenda mostraria eventos que o aluno não consegue abrir.
    */
   async garantirPodeVer(
     comunicado: ComunicadoParaPolitica,
@@ -53,20 +67,78 @@ export class ComunicadoPolicyService {
       return;
     }
 
+    const motivo = await this.motivoParaNaoAgir(comunicado, usuario.id);
+
+    if (motivo === null) {
+      return;
+    }
+
+    const visivelNaAgenda =
+      comunicado.id !== undefined &&
+      STATUS_VISIVEIS_NA_AGENDA.includes(comunicado.status) &&
+      (await this.estaNaAgendaDe(usuario.id, comunicado.id));
+
+    if (!visivelNaAgenda) {
+      throw new SemPermissao(motivo);
+    }
+  }
+
+  /**
+   * Quem pode **agir** sobre um comunicado: marcar, desmarcar, dispensar e
+   * cancelar dispensa (§5.8.2). Aluno só age sobre publicado, dentro da janela
+   * de exibição e direcionado à turma dele. Arquivado é só leitura.
+   */
+  async garantirPodeAgir(
+    comunicado: ComunicadoParaPolitica,
+    usuario: UsuarioAutenticado,
+  ): Promise<void> {
+    if (usuario.papel !== Papel.ALUNO) {
+      return;
+    }
+
+    const motivo = await this.motivoParaNaoAgir(comunicado, usuario.id);
+
+    if (motivo !== null) {
+      throw new SemPermissao(motivo);
+    }
+  }
+
+  /** `null` quando o aluno pode agir; senão, a mensagem do 403. */
+  private async motivoParaNaoAgir(
+    comunicado: ComunicadoParaPolitica,
+    alunoId: string,
+  ): Promise<string | null> {
     if (comunicado.status !== StatusComunicado.PUBLICADO) {
-      throw new SemPermissao('Este comunicado não está publicado.');
+      return 'Este comunicado não está publicado.';
     }
 
     const agora = this.relogio.agora();
     if (agora < comunicado.inicioExibicao || agora > comunicado.fimExibicao) {
-      throw new SemPermissao('Este comunicado não está mais em exibição.');
+      return 'Este comunicado não está mais em exibição.';
     }
 
-    if (!(await this.alunoEstaNoPublico(usuario.id, comunicado.segmentos))) {
-      throw new SemPermissao(
-        'Este comunicado não é direcionado à sua turma.',
-      );
+    if (!(await this.alunoEstaNoPublico(alunoId, comunicado.segmentos))) {
+      return 'Este comunicado não é direcionado à sua turma.';
     }
+
+    return null;
+  }
+
+  /** A regra da §5.8.1: automático ou marcado pelo aluno. */
+  private async estaNaAgendaDe(
+    alunoId: string,
+    comunicadoId: string,
+  ): Promise<boolean> {
+    const item = await this.prisma.itemAgenda.findFirst({
+      where: {
+        alunoId,
+        comunicadoId,
+        OR: [{ automatico: true }, { marcadoEm: { not: null } }],
+      },
+      select: { id: true },
+    });
+
+    return item !== null;
   }
 
   /**

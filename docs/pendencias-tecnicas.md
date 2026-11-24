@@ -714,3 +714,46 @@ teste: notificações mandadas a contas do seed (todo Super Admin recebe
 notificações pelo título do comunicado, que nos testes sempre começa com
 "E2E ". **Comunicado de teste que não comece com "E2E " deixa lixo na caixa de
 entrada do Super Admin do seed.**
+
+---
+
+## 18. Tarefa 11 (regras pendentes): o que quitou e o que ficou
+
+Feita em 24/11/2026, com cada decisão tomada com o dono do projeto. As regras
+estão nas §5.2.2, §5.8.3, §5.10.1, §5.11.1 e §6.5 da especificação.
+
+### O que ela quitou
+
+| Pendência | De onde vinha |
+|---|---|
+| Trocar matrícula e tirar e-mail de aluno pela API | item 2b e `HANDOFF` §6 |
+| Reativação que não repunha a agenda | item 13, ponto 4 |
+| Evento de comunicado arquivado na agenda, mas inacessível | item 13, ponto 5 |
+| Transferência apagando histórico (dispensa e justificativa) de evento já encerrado | encontrado em 24/11/2026 |
+| Troca de nível apagando `lidoEm` (o "efeito colateral aceito") | item 13, ponto 2 |
+| Upload órfão nunca limpo | item 14, dívida 1 |
+| "Fim da exibição" sem rotina | item 15, ponto 6 |
+| Notificação achada pelo texto do link | item 17, ponto 1 |
+| `COMUNICADO_OBRIGATORIO` só na publicação | item 17, ponto 2 |
+| Edição de publicado fora do log | item 17, ponto 3 |
+| Nada expirava | item 17, ponto 5 |
+| Painel do SA sem os comunicados dele | item 17, ponto 6 |
+
+### O que ficou, e por quê
+
+1. **A rotina supõe uma instância só da API.** Duas instâncias rodariam o
+   arquivamento em dobro. Ele é idempotente (confere o status dentro da
+   transação), mas o log de manutenção sairia duplicado. É a mesma premissa
+   do disco local dos anexos (item 14).
+2. **`eventoCancelado` usa `atualizadoEm` do comunicado arquivado** como a
+   hora do arquivamento. Vale porque arquivado não pode ser editado; se um
+   dia puder, a regra precisa de uma coluna `arquivadoEm`.
+3. **Despublicar e excluir continuam apagando os itens** (`FanOutService.limpar`),
+   como manda a §5.4 — inclusive os com dispensa. A regra de "nunca apagar
+   interação" foi decidida para transferência, edição e troca de nível. Se a
+   escola quiser guardar a justificativa também de quem teve o comunicado
+   despublicado, é estender `retirar` para esses dois caminhos.
+4. **Os comunicados do seed são de setembro a novembro de 2026.** Numa base
+   recém-semeada a rotina os arquiva em uma hora, e o mural do aluno fica
+   vazio. Para o front, o seed deveria gerar datas relativas a hoje — entra
+   na tarefa 13.

@@ -4,6 +4,7 @@ import {
   Papel,
   Prisma,
   StatusComunicado,
+  StatusItemAgenda,
   StatusSolicitacao,
 } from '@prisma/client';
 
@@ -34,7 +35,12 @@ import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { ConflitoService } from '../conflitos/conflito.service';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
-import { LINKS } from '../notificacoes/tipos';
+import { ALVOS } from '../notificacoes/tipos';
+import {
+  diferencasDaEdicao,
+  EstadoDoComunicado,
+  eventoMudou,
+} from './edicao-auditada';
 
 const SELECAO_DE_SEGMENTOS = {
   select: {
@@ -273,6 +279,35 @@ export class ComunicadosService {
 
     const status = this.estados.statusDepoisDeEditar(atual.status);
 
+    const estadoAntes: EstadoDoComunicado = {
+      titulo: atual.titulo,
+      corpo: atual.corpo,
+      nivel: atual.nivel,
+      inicioExibicao: atual.inicioExibicao,
+      fimExibicao: atual.fimExibicao,
+      inicioEvento: atual.inicioEvento,
+      fimEvento: atual.fimEvento,
+      local: atual.local,
+      segmentos: atual.segmentos,
+      anexosIds: atual.anexos.map((anexo) => anexo.id),
+    };
+    const estadoDepois: EstadoDoComunicado = {
+      ...janelas,
+      titulo: dto.titulo ?? atual.titulo,
+      corpo: dto.corpo ?? atual.corpo,
+      local: dto.local === undefined ? atual.local : dto.local,
+      segmentos: segmentos ?? atual.segmentos,
+      anexosIds: dto.anexosIds ?? estadoAntes.anexosIds,
+    };
+
+    // Mudar data, horário ou local de um evento que ainda vai acontecer avisa
+    // quem o tem na agenda (decidido em 24/11/2026, §5.10.1).
+    const avisarAlteracao =
+      atual.status === StatusComunicado.PUBLICADO &&
+      status === StatusComunicado.PUBLICADO &&
+      eventoMudou(estadoAntes, estadoDepois) &&
+      this.eventoAindaNaoTerminou(atual.fimEvento, estadoDepois.fimEvento);
+
     // Editar um publicado re-sincroniza a agenda (§5.4). O público-alvo é
     // resolvido fora da transação, como no passo 2 da §6.2.
     const publicoAlvo =
@@ -298,6 +333,13 @@ export class ComunicadosService {
         : null;
 
     await this.prisma.$transaction(async (tx) => {
+      // Quem tinha o evento na agenda antes da edição: é a esses que a
+      // mudança de horário interessa. Quem entra agora recebe o aviso de
+      // obrigatório novo, já com o horário certo.
+      const naAgendaAntes = avisarAlteracao
+        ? await this.alunosComEventoNaAgenda(id, tx)
+        : [];
+
       if (segmentos !== null) {
         // Segmentação é substituição completa, não merge.
         await tx.segmentoAlvo.deleteMany({ where: { comunicadoId: id } });
@@ -326,7 +368,12 @@ export class ComunicadosService {
 
       if (publicoAlvo !== null) {
         await this.fanOut.sincronizar(
-          { id, nivel: dto.nivel ?? atual.nivel },
+          {
+            id,
+            nivel: estadoDepois.nivel,
+            titulo: estadoDepois.titulo,
+            fimEvento: estadoDepois.fimEvento,
+          },
           publicoAlvo,
           tx,
         );
@@ -337,6 +384,41 @@ export class ComunicadosService {
         // Depois do registro: resolve o que a edição desfez e atualiza o
         // alcance do que continua valendo (§6.3).
         await this.conflitos.reavaliar(id, usuario.id, tx);
+      }
+
+      if (avisarAlteracao) {
+        const naAgendaDepois = new Set(await this.alunosComEventoNaAgenda(id, tx));
+
+        await this.notificacoes.notificar(
+          naAgendaAntes.filter((alunoId) => naAgendaDepois.has(alunoId)),
+          {
+            tipo: 'EVENTO_ALTERADO',
+            titulo: 'Evento alterado',
+            mensagem: `"${estadoDepois.titulo}" mudou de data, horário ou local. Confira na agenda.`,
+            ...ALVOS.comunicado(id),
+          },
+          tx,
+        );
+      }
+
+      // Editar o que já está publicado mexe na agenda de alunos: vai para o
+      // log, só com o que mudou (decidido em 24/11/2026, §5.11.1).
+      if (atual.status === StatusComunicado.PUBLICADO) {
+        const diferencas = diferencasDaEdicao(estadoAntes, estadoDepois);
+
+        if (diferencas !== null) {
+          await this.auditoria.registrar(
+            {
+              acao: 'COMUNICADO_EDITADO',
+              entidade: 'Comunicado',
+              entidadeId: id,
+              atorId: usuario.id,
+              antes: diferencas.antes,
+              depois: diferencas.depois,
+            },
+            tx,
+          );
+        }
       }
     });
 
@@ -382,21 +464,19 @@ export class ComunicadosService {
         data: { status: StatusComunicado.PUBLICADO, publicadoEm: agora },
       });
 
-      await this.fanOut.sincronizar({ id, nivel: atual.nivel }, publicoAlvo, tx);
+      // O fan-out também avisa `COMUNICADO_OBRIGATORIO` a quem ganhou o item
+      // (§5.10.1) — é o mesmo aviso de quem entra depois, num lugar só.
+      await this.fanOut.sincronizar(
+        {
+          id,
+          nivel: atual.nivel,
+          titulo: atual.titulo,
+          fimEvento: atual.fimEvento,
+        },
+        publicoAlvo,
+        tx,
+      );
       await this.conflitos.registrar(id, conflitosConfirmados, usuario.id, tx);
-
-      if (atual.nivel === NivelObrig.OBRIGATORIO) {
-        await this.notificacoes.notificar(
-          publicoAlvo,
-          {
-            tipo: 'COMUNICADO_OBRIGATORIO',
-            titulo: 'Novo comunicado obrigatório',
-            mensagem: `"${atual.titulo}" entrou na sua agenda.`,
-            linkRelativo: LINKS.comunicado(id),
-          },
-          tx,
-        );
-      }
 
       await this.auditoria.registrar(
         {
@@ -448,6 +528,8 @@ export class ComunicadosService {
         data: { status: StatusComunicado.RASCUNHO, publicadoEm: null },
       });
 
+      // Antes de limpar: depois não há mais de quem era a agenda.
+      await this.avisarCancelamento(id, atual, tx);
       await this.fanOut.limpar(id, tx);
       await this.conflitos.reavaliar(id, usuario.id, tx);
       await this.auditarMudancaDeStatus(
@@ -485,6 +567,9 @@ export class ComunicadosService {
         data: { status: StatusComunicado.ARQUIVADO },
       });
 
+      // Arquivar antes do evento é cancelá-lo (decidido em 24/11/2026,
+      // §5.8.3): os itens ficam como histórico, mas o aluno é avisado.
+      await this.avisarCancelamento(id, atual, tx);
       await this.conflitos.reavaliar(id, usuario.id, tx);
       await this.auditarMudancaDeStatus(
         'COMUNICADO_ARQUIVADO',
@@ -518,6 +603,7 @@ export class ComunicadosService {
       });
 
       if (atual.status === StatusComunicado.PUBLICADO) {
+        await this.avisarCancelamento(id, atual, tx);
         await this.fanOut.limpar(id, tx);
       }
 
@@ -607,6 +693,7 @@ export class ComunicadosService {
 
   private async carregarParaEscrita(id: string): Promise<{
     titulo: string;
+    corpo: string;
     autorId: string;
     status: StatusComunicado;
     nivel: NivelObrig;
@@ -615,12 +702,15 @@ export class ComunicadosService {
     fimExibicao: Date;
     inicioEvento: Date | null;
     fimEvento: Date | null;
+    local: string | null;
     segmentos: Segmento[];
+    anexos: { id: string }[];
   }> {
     const comunicado = await this.prisma.comunicado.findFirst({
       where: { id, deletadoEm: null },
       select: {
         titulo: true,
+        corpo: true,
         autorId: true,
         status: true,
         nivel: true,
@@ -629,7 +719,9 @@ export class ComunicadosService {
         fimExibicao: true,
         inicioEvento: true,
         fimEvento: true,
+        local: true,
         segmentos: { select: { cursoId: true, serie: true, turno: true } },
+        anexos: { select: { id: true } },
       },
     });
 
@@ -638,6 +730,69 @@ export class ComunicadosService {
     }
 
     return comunicado;
+  }
+
+  /**
+   * Quem tem o evento na agenda e vai: item na agenda (§5.8.1) e `CONFIRMADO`.
+   * É quem se importa com o evento mudar ou ser cancelado.
+   */
+  private async alunosComEventoNaAgenda(
+    comunicadoId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const itens = await tx.itemAgenda.findMany({
+      where: {
+        comunicadoId,
+        status: StatusItemAgenda.CONFIRMADO,
+        OR: [{ automatico: true }, { marcadoEm: { not: null } }],
+      },
+      select: { alunoId: true },
+    });
+
+    return itens.map((item) => item.alunoId);
+  }
+
+  /**
+   * `EVENTO_CANCELADO` (decidido em 24/11/2026, §5.10.1): o comunicado
+   * publicado sai do ar — arquivado, despublicado ou excluído — antes de o
+   * evento começar. Chamar antes de limpar a agenda.
+   */
+  private async avisarCancelamento(
+    comunicadoId: string,
+    comunicado: {
+      titulo: string;
+      status: StatusComunicado;
+      inicioEvento: Date | null;
+    },
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    if (
+      comunicado.status !== StatusComunicado.PUBLICADO ||
+      comunicado.inicioEvento === null ||
+      comunicado.inicioEvento <= this.relogio.agora()
+    ) {
+      return;
+    }
+
+    await this.notificacoes.notificar(
+      await this.alunosComEventoNaAgenda(comunicadoId, tx),
+      {
+        tipo: 'EVENTO_CANCELADO',
+        titulo: 'Evento cancelado',
+        mensagem: `"${comunicado.titulo}" foi cancelado e não vai mais acontecer.`,
+        ...ALVOS.agendaDoComunicado(comunicadoId),
+      },
+      tx,
+    );
+  }
+
+  /** O evento — antes ou depois da edição — ainda vai acontecer ou está acontecendo? */
+  private eventoAindaNaoTerminou(
+    fimAntes: Date | null,
+    fimDepois: Date | null,
+  ): boolean {
+    const agora = this.relogio.agora();
+    return [fimAntes, fimDepois].some((fim) => fim !== null && fim > agora);
   }
 
   /** As validações 1 a 4 da §5.4.1. */

@@ -91,6 +91,8 @@ virarem migration:
 | 9 | Colunas em `snake_case` via `@map` | Convenção do `CLAUDE.md` e do SQL da §6.2. | 16/08/2026 |
 | 10 | `ItemAgenda.marcadoEm` | `POST /comunicados/:id/leitura` grava `lidoEm`, que mora em `ItemAgenda` — então ler um `INFORMATIVO` ou um `OPCIONAL` não marcado precisa criar o item. Sem esta coluna, esse item seria indistinguível do que o aluno marcou de propósito e apareceria na agenda, contra a §2.3. Ver §5.8.1. | 21/09/2026 |
 | 11 | `Anexo.enviadoPorId` (relação com `Usuario`, `onDelete: SetNull`) | `DELETE /uploads/:id` é de "autor / SA" (§5.5), e um anexo órfão ainda não tem comunicado de onde tirar o autor. Sem a coluna, não há como saber quem enviou. | 05/10/2026 |
+| 12 | `Anexo.criadoEm` | A rotina de manutenção (§6.5) apaga o anexo órfão com mais de 24h, e sem a data não há "mais de 24h". As linhas que já existiam ganharam a data da migration. | 24/11/2026 |
+| 13 | `Notificacao.entidade` e `Notificacao.entidadeId`, com índice `(usuarioId, entidade, entidadeId)` | A notificação não sabia de que falava: `POST /conflitos/:id/ciente` a achava comparando o texto do link. Agora `ciente` e `POST /comunicados/:id/leitura` marcam como lidas pela coluna. A migration preencheu as antigas a partir do link. | 24/11/2026 |
 
 ```prisma
 generator client {
@@ -357,6 +359,10 @@ model Anexo {
   enviadoPorId String?     @map("enviado_por_id")
   enviadoPor   Usuario?    @relation("anexoEnviado", fields: [enviadoPorId], references: [id], onDelete: SetNull)
 
+  /// Quando o arquivo foi enviado. Existe para a rotina de manutenção apagar o
+  /// anexo órfão (nunca vinculado, ou tirado do comunicado) depois de 24h.
+  criadoEm     DateTime    @default(now()) @map("criado_em")
+
   @@index([comunicadoId])
   @@map("anexo")
 }
@@ -435,10 +441,19 @@ model Notificacao {
   titulo       String
   mensagem     String
   linkRelativo String?   @map("link_relativo")
+
+  /// De que a notificação fala: `Comunicado`, `Conflito` ou
+  /// `SolicitacaoAutorizacao`, e o id. É por aqui — e não pelo texto do link —
+  /// que `POST /conflitos/:id/ciente` e `POST /comunicados/:id/leitura` acham
+  /// as notificações a marcar como lidas.
+  entidade     String?
+  entidadeId   String?   @map("entidade_id")
+
   lidaEm       DateTime? @map("lida_em")
   criadoEm     DateTime  @default(now()) @map("criado_em")
 
   @@index([usuarioId, lidaEm])
+  @@index([usuarioId, entidade, entidadeId])
   @@map("notificacao")
 }
 
@@ -549,6 +564,9 @@ model RedefinicaoDeSenha {
 | `NOTIFICACAO_NAO_ENCONTRADA` | 404 | Id de notificação inexistente, ou de outro usuário |
 | `NIVEL_INCOMPATIVEL` | 422 | Marcar na agenda o que não é `OPCIONAL` (ou não tem evento), ou dispensar o que não é `OBRIGATORIO` |
 | `RELATORIO_INDISPONIVEL` | 409 | Relatório (§5.9) de comunicado que não está `PUBLICADO` nem `ARQUIVADO`; `detalhes.status` diz qual é |
+| `OPERACAO_NA_PROPRIA_CONTA` | 422 | Super Admin desativando ou excluindo a própria conta (§5.2.2) |
+| `CURSO_INATIVO` | 422 | Matrícula nova, transferência ou linha de importação para curso desativado (§5.2.2) |
+| `CREDENCIAL_INCOMPATIVEL` | 422 | Matrícula para conta que não é de aluno, ou conta de gestão sem e-mail (§5.2.2); `detalhes.campo` diz qual |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
 não tinha como responder "curso com alunos vinculados", "e-mail já cadastrado"
@@ -565,6 +583,10 @@ rotas da §5.6, pelo mesmo motivo, e `NOTIFICACAO_NAO_ENCONTRADA` com as da §5.
 `RELATORIO_INDISPONIVEL` entrou em 24/11/2026, com as rotas da §5.9: nenhum
 código da tabela dizia "este comunicado ainda não tem o que relatar", e
 `TRANSICAO_INVALIDA` falaria de uma transição que ninguém pediu.
+`OPERACAO_NA_PROPRIA_CONTA`, `CURSO_INATIVO` e `CREDENCIAL_INCOMPATIVEL`
+entraram no mesmo dia, com as regras da §5.2.2 — o último no lugar do
+`USUARIO_NAO_ENCONTRADO` (404) que um caso parecido usava, e que dizia "não
+existe" sobre um usuário que existe.
 
 ---
 
@@ -594,7 +616,7 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 | POST | `/usuarios/importar` | SA | Upload CSV/XLSX em lote. Retorna `{ criados, matriculados, ignorados, erros: [{ linha, motivo }] }`. **Rota crítica** — é como a escola inteira entra no sistema. |
 | GET | `/usuarios/importar/modelo` | SA | Baixa o CSV modelo. |
 | PATCH | `/usuarios/:id` | SA | Atualiza nome, curso, série, turno. |
-| PATCH | `/usuarios/:id/credenciais` | SA | Altera e-mail/login. Invalida sessões ativas. |
+| PATCH | `/usuarios/:id/credenciais` | SA | Altera e-mail e/ou matrícula (`{ email?, matricula? }`, ao menos um). Invalida sessões ativas. Ver §5.2.2. |
 | POST | `/usuarios/:id/resetar-senha` | SA | Gera senha provisória e marca `precisaTrocarSenha`. |
 | PATCH | `/usuarios/:id/status` | SA | `{ ativo: boolean }` |
 | DELETE | `/usuarios/:id` | SA | Soft delete. Anonimiza e-mail, mantém histórico de agenda para auditoria. |
@@ -627,11 +649,40 @@ dado virado pela secretaria no painel, não variável de ambiente.
 > parcial, que o Prisma não declara. Esse service é o **único escritor
 > autorizado** da coluna `corrente`.
 
+#### 5.2.2 O que as §5.2 e §5.3 não diziam
+
+Decidido em 24/11/2026, com o dono do projeto.
+
+- **Ninguém desativa nem exclui a própria conta.** `PATCH /usuarios/:id/status`
+  com `ativo: false` e `DELETE /usuarios/:id` no próprio id respondem
+  `422 OPERACAO_NA_PROPRIA_CONTA`. É o que protege o último Super Admin: só um
+  SA ativo age sobre um SA, então o último nunca consegue se derrubar.
+- **Reativar um aluno repõe a agenda dele.** `PATCH /usuarios/:id/status` com
+  `ativo: true` refaz os obrigatórios vigentes da matrícula mais recente, como
+  na transferência de turma — e o aluno é avisado deles (§5.10.1).
+- **`PATCH /usuarios/:id/credenciais` troca também a matrícula**, para corrigir
+  erro de digitação da secretaria, e aceita `email: null` para tirar o e-mail
+  de um aluno. Pelo menos um dos dois precisa vir (senão `400`). Matrícula em
+  conta que não é de aluno, ou gestão sem e-mail, é
+  `422 CREDENCIAL_INCOMPATIVEL`. A matrícula nova não pode existir em conta
+  nenhuma, nem excluída (`409 MATRICULA_EM_USO`); a antiga fica livre, porque
+  quem troca é a correção de um número que nunca foi de ninguém. O log de
+  `USUARIO_CREDENCIAIS_ALTERADAS` guarda e-mail e matrícula, antes e depois.
+- **Desativar um curso é parar de oferecê-lo.** Quem já está matriculado nele
+  continua recebendo tudo normalmente, até se formar. Matrícula nova
+  (`POST /usuarios`), transferência para ele (`PATCH /usuarios/:id`) e linha de
+  importação que criaria matrícula nele respondem `422 CURSO_INATIVO` — na
+  importação, como erro da linha. Mudar só série ou turno de quem já está no
+  curso desativado continua permitido.
+- **`GET /cursos?incluirInativos=true`** traz também os desativados, com
+  `ativo: false` — o Super Admin precisa deles para reativar, e a gestão para
+  segmentar as turmas que restam. Sem o parâmetro, só os ativos (§5.3).
+
 ### 5.3 Cursos e segmentação — `/cursos`, `/segmentos`
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| GET | `/cursos` | autenticado | Lista de cursos ativos. |
+| GET | `/cursos` | autenticado | Lista de cursos ativos. `?incluirInativos=true` traz também os desativados (§5.2.2). |
 | POST | `/cursos` | SA | `{ nome, sigla }` |
 | PATCH | `/cursos/:id` | SA | |
 | DELETE | `/cursos/:id` | SA | Bloqueia se houver alunos vinculados → `409`. |
@@ -902,6 +953,42 @@ Decidido em 05/10/2026, ao implementar as rotas.
 - **`GET /agenda/proximos` conta o evento que ainda não terminou**: o que está
   em andamento continua na lista até `fimEvento`.
 
+#### 5.8.3 Histórico, cancelamento e o que o aluno ainda abre
+
+Decidido em 24/11/2026, com o dono do projeto.
+
+- **O fan-out nunca apaga o que o aluno fez.** Quando um obrigatório deixa de
+  valer para alguém — transferência de turma, edição que encolhe o público,
+  troca de `OBRIGATORIO` para outro nível —, o item sem interação é apagado; o
+  que tem leitura, marcação ou dispensa só sai da agenda
+  (`automatico = false`, `marcadoEm = null`) e a linha fica, com `lidoEm`,
+  `justificativa` e `dispensadoEm`. Na volta a `OPCIONAL`, quem tinha marcado
+  o comunicado antes de ele virar obrigatório continua marcado. A §10, item 6,
+  manda guardar as justificativas, e o relatório (§5.9.1) as mostra.
+- **Transferência e reativação não mexem em comunicado encerrado.** Só sai da
+  agenda o obrigatório da turma antiga que ainda está em exibição; o que já
+  acabou é histórico.
+- **Arquivar antes do evento é cancelá-lo.** O item continua em
+  `GET /agenda`, como histórico, mas sai de `GET /agenda/proximos`, e o `.ics`
+  o manda com `STATUS:CANCELLED` (e `SEQUENCE:1`), que é como o calendário do
+  aluno sabe que deve tirá-lo. Quem tinha o evento na agenda é avisado
+  (`EVENTO_CANCELADO`, §5.10.1). Arquivar depois que o evento aconteceu —
+  inclusive pela rotina de fim da exibição (§6.5) — não cancela nada.
+- **Cada item da agenda traz `comunicado.status` e `comunicado.eventoCancelado`**
+  — este, verdadeiro quando o comunicado foi arquivado antes de o evento
+  começar.
+- **O aluno abre o que está na agenda dele**, mesmo fora da janela de exibição
+  ou já arquivado: `GET /comunicados/:id`, os anexos e
+  `POST /comunicados/:id/leitura` aceitam. **Agir é outra regra:** marcar,
+  desmarcar, dispensar e cancelar dispensa continuam exigindo comunicado
+  publicado, em exibição e direcionado à turma dele (§5.8.2); fora disso,
+  `403 SEM_PERMISSAO`.
+- **Ler um comunicado marca como lidas as notificações dele** — inclusive as
+  que chegaram depois da primeira leitura, como uma mudança de horário.
+- **Marcar um `OPCIONAL` que carrega uma dispensa antiga** (de quando era
+  obrigatório) volta o item a `CONFIRMADO` e apaga a justificativa: o aluno
+  acabou de dizer que vai.
+
 ### 5.9 Relatórios de engajamento — `/comunicados/:id/...`
 
 | Método | Rota | Acesso | Descrição |
@@ -988,7 +1075,9 @@ Decidido em 24/11/2026, ao implementar as rotas.
 | `CONFLITO_DETECTADO` | autor do comunicado **anterior** | Publicação forçada por cima |
 | `CONFLITO_RESOLVIDO` | ambos os autores | Sobreposição deixou de existir |
 | `DISPENSA_REGISTRADA` | autor | Aluno dispensou obrigatório |
-| `COMUNICADO_OBRIGATORIO` | alunos do segmento | Publicação de obrigatório |
+| `COMUNICADO_OBRIGATORIO` | alunos do segmento | O aluno ganhou um obrigatório na agenda (§5.10.1) |
+| `EVENTO_CANCELADO` | alunos com o evento na agenda | Comunicado publicado arquivado, despublicado ou excluído antes do evento |
+| `EVENTO_ALTERADO` | alunos com o evento na agenda | Data, horário ou local do evento de um publicado mudou |
 
 #### 5.10.1 O que a tabela da §5.10 não dizia
 
@@ -1006,15 +1095,31 @@ Decidido em 05/10/2026, ao implementar as rotas.
   notificação.
 - **`CONFLITO_DETECTADO` não é enviada a quem causou o conflito.** Quem publica
   por cima do próprio comunicado acabou de confirmar o aviso no `409`.
-- **`COMUNICADO_OBRIGATORIO` é enviada na publicação**, aos alunos do público
-  naquele momento. Aluno matriculado depois recebe o item na agenda (§2.4),
-  mas não a notificação.
+- **`COMUNICADO_OBRIGATORIO` é enviada sempre que o aluno ganha um
+  obrigatório na agenda** e o evento ainda não terminou (decidido em
+  24/11/2026): na publicação, e também quando ele chega depois — matrícula
+  nova, reativação, transferência de turma, edição que amplia o público ou que
+  transforma o comunicado em obrigatório. Quem já tinha o item não é avisado
+  de novo. Sai do fan-out (§2.4), num lugar só.
+- **`EVENTO_CANCELADO`** vai a quem tinha o evento na agenda e `CONFIRMADO` —
+  quem dispensou, não — quando o comunicado publicado é arquivado,
+  despublicado ou excluído antes de o evento começar. Aponta para `/agenda`.
+- **`EVENTO_ALTERADO`** vai a quem tinha o evento na agenda e `CONFIRMADO`
+  quando uma edição muda `inicioEvento`, `fimEvento` ou `local` de um
+  publicado cujo evento ainda não terminou. Quem entra no público pela mesma
+  edição recebe `COMUNICADO_OBRIGATORIO`, já com o horário novo, e não este.
+  Mudar só título ou corpo não avisa ninguém.
+- **Cada notificação diz de que fala:** `entidade` (`Comunicado`, `Conflito` ou
+  `SolicitacaoAutorizacao`) e `entidadeId`, além do link. É por eles que
+  `POST /conflitos/:id/ciente` e `POST /comunicados/:id/leitura` marcam as
+  notificações como lidas.
 - **`AUTORIZACAO_SOLICITADA` vai aos Super Admins ativos** no momento do pedido.
 - **Para onde cada uma aponta** (`linkRelativo`, nas rotas da §8):
 
   | Tipo | Link |
   |---|---|
-  | `COMUNICADO_OBRIGATORIO` | `/comunicados/:id` |
+  | `COMUNICADO_OBRIGATORIO`, `EVENTO_ALTERADO` | `/comunicados/:id` |
+  | `EVENTO_CANCELADO` | `/agenda` |
   | `DISPENSA_REGISTRADA` | `/comunicados/:id/participantes` |
   | `CONFLITO_DETECTADO`, `CONFLITO_RESOLVIDO` | `/conflitos?conflito=:id` |
   | `AUTORIZACAO_SOLICITADA` | `/autorizacoes/:id` |
@@ -1074,7 +1179,11 @@ da rota correspondente: o painel nunca mostra mais do que a tela mostraria.
   "entregasPendentes": 12,       // credenciais a entregar em mãos
   "usuarios": { "SUPER_ADMIN": 1, "ADMIN": 4, "GREMIO": 2, "ALUNO": 612 },  // ativos
   "filaDeAutorizacoes": [ /* pendentes há mais tempo, como GET /autorizacoes */ ],
-  "conflitosRecentes":  [ /* pendentes mais recentes, como GET /conflitos */ ]
+  "conflitosRecentes":  [ /* pendentes mais recentes, como GET /conflitos */ ],
+  // Desde 24/11/2026, os mesmos três campos da gestão: o SA também publica (§7).
+  "meusComunicados": { /* os seis status */ },
+  "ultimosComunicados": [ ],
+  "proximosEventos":    [ ]
 }
 ```
 
@@ -1090,13 +1199,21 @@ estas:
 |---|---|
 | `Usuario` | `USUARIO_CRIADO`, `USUARIO_ATUALIZADO`, `USUARIO_CREDENCIAIS_ALTERADAS`, `USUARIO_SENHA_RESETADA`, `USUARIO_STATUS_ALTERADO`, `USUARIO_EXCLUIDO` |
 | `ImportacaoDeUsuarios` | `USUARIOS_IMPORTADOS` — um log por importação, com os totais |
-| `Comunicado` | `COMUNICADO_PUBLICADO`, `COMUNICADO_DESPUBLICADO`, `COMUNICADO_ARQUIVADO`, `COMUNICADO_EXCLUIDO`, `PARTICIPANTES_EXPORTADOS` |
+| `Comunicado` | `COMUNICADO_PUBLICADO`, `COMUNICADO_EDITADO`, `COMUNICADO_DESPUBLICADO`, `COMUNICADO_ARQUIVADO`, `COMUNICADO_EXCLUIDO`, `PARTICIPANTES_EXPORTADOS` |
 | `ItemAgenda` | `DISPENSA_REGISTRADA`, `DISPENSA_CANCELADA` |
 | `Conflito` | `CONFLITO_REGISTRADO`, `CONFLITO_CONVIVENCIA_AUTORIZADA` |
 | `SolicitacaoAutorizacao` | `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_CANCELADA`, `AUTORIZACAO_APROVADA`, `AUTORIZACAO_RECUSADA` |
 
-**Ficam de fora, de propósito:** criar e editar comunicado, marcar e desmarcar
-agenda, leitura, uploads, cursos, anos letivos e login.
+**Ficam de fora, de propósito:** criar comunicado, editar rascunho, marcar e
+desmarcar agenda, leitura, uploads, cursos, anos letivos e login.
+
+**`COMUNICADO_EDITADO` é só a edição de comunicado `PUBLICADO`** (24/11/2026):
+mexe na agenda de alunos, então fica rastro de quem mudou o quê. O payload
+traz, antes e depois, **só os campos que mudaram**; do corpo, só
+`corpoAlterado: true`. Edição que não muda nada não gera log.
+
+**A rotina de manutenção (§6.5) também registra:** `COMUNICADO_ARQUIVADO` com
+`atorId` nulo e `motivo: "FIM_DA_EXIBICAO"` no `payloadDepois`.
 
 **A única leitura auditada é `PARTICIPANTES_EXPORTADOS`** (24/11/2026, §5.9.1):
 ela tira do sistema a lista nominal com as justificativas, e o log registra
@@ -1142,6 +1259,9 @@ quem a levou. O payload tem o formato, os filtros e o número de linhas.
 ```
 
 Implementar como tabela de transições permitidas em um `ComunicadoStateService`. Qualquer transição fora do mapa → `409 TRANSICAO_INVALIDA`.
+
+A seta "fim da exibição" é da rotina de manutenção (§6.5): de hora em hora, o
+publicado cuja `fimExibicao` passou vira `ARQUIVADO`.
 
 ### 6.2 Publicação com detecção de conflito
 
@@ -1231,6 +1351,25 @@ Aluno em /comunicados/:id  →  clica "não vou participar"
 
 O front pode pular direto para o modal quando já souber que `nivel === 'OBRIGATORIO'`; o `422` existe como rede de segurança do servidor.
 
+### 6.5 Rotina de manutenção
+
+Decidida em 24/11/2026. Roda dentro da API, de hora em hora (a primeira
+rodada, um minuto depois de subir), numa instância só — que é como o sistema
+é implantado. `ROTINAS_HABILITADAS=false` a desliga. Cada passo é
+independente: a falha de um vai para o log da aplicação e não impede os
+outros.
+
+| Passo | O que faz |
+|---|---|
+| Fim da exibição | `PUBLICADO` com `fimExibicao` no passado vira `ARQUIVADO` (§6.1). Os conflitos dele são resolvidos **sem notificar** — o evento já passou. Log `COMUNICADO_ARQUIVADO` com ator nulo. |
+| Sessões | Apaga as expiradas. |
+| Redefinição de senha | Apaga os tokens expirados. |
+| Anexo órfão | Apaga o anexo sem comunicado criado há mais de `ANEXO_ORFAO_HORAS` (24): linha primeiro, arquivo depois (§5.5.1). |
+| Retenção | Apaga notificação lida há mais de `RETENCAO_NOTIFICACAO_LIDA_DIAS` (180), não lida há mais de `RETENCAO_NOTIFICACAO_NAO_LIDA_DIAS` (365), e log de auditoria há mais de `RETENCAO_AUDITORIA_DIAS` (1825, cinco anos). |
+
+Os prazos ficam no `.env` para a escola ajustar sem mexer em código; valor
+ausente ou inválido cai no padrão.
+
 ---
 
 ## 7. Matriz de permissões
@@ -1316,6 +1455,7 @@ src/
 ├─ auditoria/       # interceptor + consulta
 ├─ dashboard/
 ├─ relatorios/      # participantes, exportação e métricas (§5.9)
+├─ manutencao/      # rotina de hora em hora: fim da exibição, limpeza, retenção (§6.5)
 └─ comum/           # filtros de exceção, pipes, paginação, prisma.service
 ```
 

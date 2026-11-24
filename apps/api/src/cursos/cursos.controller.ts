@@ -9,10 +9,15 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { Curso, Papel } from '@prisma/client';
 
-import { AtualizarCursoDto, CriarCursoDto } from './dto/curso.dto';
+import {
+  AtualizarCursoDto,
+  CriarCursoDto,
+  ListarCursosDto,
+} from './dto/curso.dto';
 import { CursosService } from './cursos.service';
 import { Papeis } from '../auth/decorators';
 
@@ -22,8 +27,8 @@ export class CursosController {
 
   /** Qualquer usuário autenticado: o front usa para montar filtros. */
   @Get()
-  async listar(): Promise<Curso[]> {
-    return this.cursos.listarAtivos();
+  async listar(@Query() filtros: ListarCursosDto): Promise<Curso[]> {
+    return this.cursos.listar(filtros.incluirInativos);
   }
 
   @Papeis(Papel.SUPER_ADMIN)

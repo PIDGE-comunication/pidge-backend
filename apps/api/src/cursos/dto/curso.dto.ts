@@ -11,6 +11,22 @@ import {
 const aparar = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
+/**
+ * `GET /cursos`. Sem filtro, só os ativos (§5.3). `incluirInativos=true` traz
+ * também os desativados — o Super Admin precisa deles para reativar, e a
+ * gestão para segmentar as turmas que ainda restam (decidido em 24/11/2026).
+ */
+export class ListarCursosDto {
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean({ message: 'incluirInativos deve ser true ou false.' })
+  incluirInativos: boolean = false;
+}
+
 export class CriarCursoDto {
   @Transform(aparar)
   @IsString()

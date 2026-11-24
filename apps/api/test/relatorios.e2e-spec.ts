@@ -50,15 +50,17 @@ interface PaginaDeParticipantes {
 
 /** Lê o corpo como Buffer, para o XLSX não passar por decodificação de texto. */
 function binario(
-  resposta: NodeJS.ReadableStream & { setEncoding(e: string): void },
+  resposta: unknown,
   pronto: (erro: Error | null, corpo: Buffer) => void,
 ): void {
-  resposta.setEncoding('binary');
+  // Em runtime é o IncomingMessage do Node; os tipos do superagent não o dizem.
+  const fluxo = resposta as NodeJS.ReadableStream & { setEncoding(e: string): void };
+  fluxo.setEncoding('binary');
   let dados = '';
-  resposta.on('data', (pedaco: string) => {
+  fluxo.on('data', (pedaco: string) => {
     dados += pedaco;
   });
-  resposta.on('end', () => pronto(null, Buffer.from(dados, 'binary')));
+  fluxo.on('end', () => pronto(null, Buffer.from(dados, 'binary')));
 }
 
 describe('Relatórios de engajamento (e2e)', () => {

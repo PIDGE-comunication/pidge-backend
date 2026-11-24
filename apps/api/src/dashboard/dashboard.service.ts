@@ -9,6 +9,7 @@ import {
 
 import type {
   ComunicadoDoPainel,
+  ComunicadosDoAutor,
   Dashboard,
   DashboardDaGestao,
   DashboardDoAluno,
@@ -101,35 +102,48 @@ export class DashboardService {
     usuario: UsuarioAutenticado,
     papel: typeof Papel.ADMIN | typeof Papel.GREMIO,
   ): Promise<DashboardDaGestao> {
-    const meus = { autorId: usuario.id, deletadoEm: null };
+    const [{ naoLidas }, { pendentes }, doAutor] = await Promise.all([
+      this.notificacoes.contarNaoLidas(usuario.id),
+      this.conflitos.contarPendentes(usuario),
+      this.comunicadosDoAutor(usuario.id),
+    ]);
 
-    const [{ naoLidas }, { pendentes }, porStatus, ultimos, proximosEventos] =
-      await Promise.all([
-        this.notificacoes.contarNaoLidas(usuario.id),
-        this.conflitos.contarPendentes(usuario),
-        this.prisma.comunicado.groupBy({
-          by: ['status'],
-          where: meus,
-          _count: { _all: true },
-        }),
-        this.prisma.comunicado.findMany({
-          where: meus,
-          select: COMUNICADO_DO_PAINEL,
-          orderBy: { criadoEm: 'desc' },
-          take: TAMANHO_DA_LISTA,
-        }),
-        this.prisma.comunicado.findMany({
-          where: {
-            ...meus,
-            status: StatusComunicado.PUBLICADO,
-            inicioEvento: { not: null },
-            fimEvento: { gte: this.relogio.agora() },
-          },
-          select: COMUNICADO_DO_PAINEL,
-          orderBy: { inicioEvento: 'asc' },
-          take: TAMANHO_DA_LISTA,
-        }),
-      ]);
+    return {
+      papel,
+      notificacoesNaoLidas: naoLidas,
+      conflitosPendentes: pendentes,
+      ...doAutor,
+    };
+  }
+
+  /** Contagem por status, últimos e próximos eventos do próprio usuário. */
+  private async comunicadosDoAutor(autorId: string): Promise<ComunicadosDoAutor> {
+    const meus = { autorId, deletadoEm: null };
+
+    const [porStatus, ultimos, proximosEventos] = await Promise.all([
+      this.prisma.comunicado.groupBy({
+        by: ['status'],
+        where: meus,
+        _count: { _all: true },
+      }),
+      this.prisma.comunicado.findMany({
+        where: meus,
+        select: COMUNICADO_DO_PAINEL,
+        orderBy: { criadoEm: 'desc' },
+        take: TAMANHO_DA_LISTA,
+      }),
+      this.prisma.comunicado.findMany({
+        where: {
+          ...meus,
+          status: StatusComunicado.PUBLICADO,
+          inicioEvento: { not: null },
+          fimEvento: { gte: this.relogio.agora() },
+        },
+        select: COMUNICADO_DO_PAINEL,
+        orderBy: { inicioEvento: 'asc' },
+        take: TAMANHO_DA_LISTA,
+      }),
+    ]);
 
     const meusComunicados = zerado(StatusComunicado);
     for (const linha of porStatus) {
@@ -137,9 +151,6 @@ export class DashboardService {
     }
 
     return {
-      papel,
-      notificacoesNaoLidas: naoLidas,
-      conflitosPendentes: pendentes,
       meusComunicados,
       ultimosComunicados: ultimos satisfies ComunicadoDoPainel[],
       proximosEventos: proximosEventos satisfies ComunicadoDoPainel[],
@@ -158,7 +169,7 @@ export class DashboardService {
       limite: TAMANHO_DA_LISTA,
     });
 
-    const [{ naoLidas }, fila, conflitos, entregasPendentes, porPapel] =
+    const [{ naoLidas }, fila, conflitos, entregasPendentes, porPapel, doAutor] =
       await Promise.all([
         this.notificacoes.contarNaoLidas(usuario.id),
         this.autorizacoes.listar(filaPendente),
@@ -171,6 +182,7 @@ export class DashboardService {
           where: { ativo: true, deletadoEm: null },
           _count: { _all: true },
         }),
+        this.comunicadosDoAutor(usuario.id),
       ]);
 
     const usuarios = zerado(Papel);
@@ -188,6 +200,7 @@ export class DashboardService {
       usuarios,
       filaDeAutorizacoes: fila.dados,
       conflitosRecentes: conflitos.dados,
+      ...doAutor,
     };
   }
 }
