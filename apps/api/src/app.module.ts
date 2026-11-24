@@ -20,6 +20,7 @@ import { ConflitosModule } from './conflitos/conflitos.module';
 import { CursosModule } from './cursos/cursos.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { NotificacoesModule } from './notificacoes/notificacoes.module';
+import { RelatoriosModule } from './relatorios/relatorios.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 
@@ -45,6 +46,8 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     UploadsModule,
     AuditoriaModule,
     DashboardModule,
+    // Relatórios de engajamento (§5.9).
+    RelatoriosModule,
   ],
   providers: [
     // Registrado por DI para que o filtro receba o RelogioService.

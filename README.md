@@ -52,8 +52,8 @@ deve voltar.
 
 ```bash
 pnpm build                    # sem warning
-pnpm test                     # 473 unitários
-pnpm test:e2e                 # 368 e2e, exigem o Postgres no ar
+pnpm test                     # 523 unitários
+pnpm test:e2e                 # 392 e2e, exigem o Postgres no ar
 ```
 
 Os e2e rodam em série (`maxWorkers: 1`) porque compartilham o banco.
@@ -101,6 +101,7 @@ apps/api/
    ├─ notificacoes/ # avisos dentro do sistema, por polling
    ├─ auditoria/    # log das escritas sensíveis e consulta do Super Admin
    ├─ dashboard/    # painel por papel
+   ├─ relatorios/   # participantes, exportação CSV/XLSX e métricas
    └─ comum/        # prisma, erros de domínio, paginação, relógio
 docs/
 ```

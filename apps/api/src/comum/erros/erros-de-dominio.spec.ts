@@ -26,6 +26,7 @@ import {
   NivelIncompativel,
   NotificacaoNaoEncontrada,
   PlanilhaInvalida,
+  RelatorioIndisponivel,
   SegmentoVazio,
   SemPermissao,
   TransicaoInvalida,
@@ -71,6 +72,9 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   ['CONFLITO_NAO_ENCONTRADO', ConflitoNaoEncontrado],
   ['AUTORIZACAO_NAO_ENCONTRADA', AutorizacaoNaoEncontrada],
   ['NOTIFICACAO_NAO_ENCONTRADA', NotificacaoNaoEncontrada],
+
+  // Incorporado à tabela em 24/11/2026.
+  ['RELATORIO_INDISPONIVEL', RelatorioIndisponivel],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

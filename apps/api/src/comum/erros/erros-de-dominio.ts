@@ -413,3 +413,21 @@ export class NotificacaoNaoEncontrada extends ErroDeDominio {
     );
   }
 }
+
+/**
+ * 409 — relatório de engajamento de comunicado que não está `PUBLICADO` nem
+ * `ARQUIVADO` (§5.9.1). Incorporado em 24/11/2026.
+ */
+export class RelatorioIndisponivel extends ErroDeDominio {
+  constructor(
+    mensagem = 'O relatório só existe para comunicado publicado ou arquivado.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'RELATORIO_INDISPONIVEL',
+      mensagem,
+      CODIGOS_DE_ERRO.RELATORIO_INDISPONIVEL,
+      detalhes,
+    );
+  }
+}
