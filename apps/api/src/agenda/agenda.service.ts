@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { NivelObrig, Prisma, StatusItemAgenda } from '@prisma/client';
+import {
+  NivelObrig,
+  Prisma,
+  StatusComunicado,
+  StatusItemAgenda,
+} from '@prisma/client';
 
 import { DispensaDto } from './dto/dispensa.dto';
 import { ListarAgendaDto } from './dto/listar-agenda.dto';
@@ -17,7 +22,7 @@ import {
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
-import { LINKS } from '../notificacoes/tipos';
+import { ALVOS } from '../notificacoes/tipos';
 
 const TAMANHO_MINIMO_DA_JUSTIFICATIVA = 10;
 const QUANTOS_PROXIMOS = 5;
@@ -39,9 +44,47 @@ const SELECAO_DE_ITEM = {
       inicioEvento: true,
       fimEvento: true,
       local: true,
+      status: true,
+      // Arquivar não deixa o comunicado ser editado, então `atualizadoEm` de
+      // um arquivado é a hora do arquivamento — é com ela que se sabe se o
+      // evento foi cancelado ou já tinha acontecido.
+      atualizadoEm: true,
     },
   },
 } satisfies Prisma.ItemAgendaSelect;
+
+type RegistroDeItem = Prisma.ItemAgendaGetPayload<{
+  select: typeof SELECAO_DE_ITEM;
+}>;
+
+/**
+ * Arquivado antes de o evento começar = evento cancelado (decidido em
+ * 24/11/2026, §5.8.3). Arquivado depois — inclusive pela rotina de fim da
+ * exibição — é só histórico de um evento que aconteceu.
+ */
+export function eventoFoiCancelado(comunicado: {
+  status: StatusComunicado;
+  inicioEvento: Date | null;
+  atualizadoEm: Date;
+}): boolean {
+  return (
+    comunicado.status === StatusComunicado.ARQUIVADO &&
+    comunicado.inicioEvento !== null &&
+    comunicado.atualizadoEm < comunicado.inicioEvento
+  );
+}
+
+function paraItem(registro: RegistroDeItem): ItemDaAgenda {
+  const { atualizadoEm: _atualizadoEm, ...comunicado } = registro.comunicado;
+
+  return {
+    ...registro,
+    comunicado: {
+      ...comunicado,
+      eventoCancelado: eventoFoiCancelado(registro.comunicado),
+    },
+  };
+}
 
 /**
  * A regra da §5.8.1: o item está na agenda se, e somente se, veio do fan-out
@@ -57,6 +100,7 @@ const ORDEM_DO_EVENTO = [
 ] satisfies Prisma.ItemAgendaOrderByWithRelationInput[];
 
 interface ComunicadoDaAgenda {
+  id: string;
   titulo: string;
   autorId: string;
   nivel: NivelObrig;
@@ -86,7 +130,9 @@ export class AgendaService {
     filtros: ListarAgendaDto,
     usuario: UsuarioAutenticado,
   ): Promise<ItemDaAgenda[]> {
-    return this.prisma.itemAgenda.findMany({
+    // O arquivado continua aqui, como histórico; o front distingue o
+    // cancelado por `comunicado.eventoCancelado`.
+    const registros = await this.prisma.itemAgenda.findMany({
       where: {
         alunoId: usuario.id,
         ...ESTA_NA_AGENDA,
@@ -103,22 +149,26 @@ export class AgendaService {
       select: SELECAO_DE_ITEM,
       orderBy: ORDEM_DO_EVENTO,
     });
+
+    return registros.map(paraItem);
   }
 
   /**
    * `GET /agenda/proximos` — os 5 próximos confirmados, para o dashboard.
    *
    * "Próximo" é o evento que ainda não terminou: o que está acontecendo agora
-   * continua na lista até acabar.
+   * continua na lista até acabar. Só de comunicado publicado: arquivar cancela
+   * o evento futuro (§5.8.3).
    */
   async proximos(usuario: UsuarioAutenticado): Promise<ItemDaAgenda[]> {
-    return this.prisma.itemAgenda.findMany({
+    const registros = await this.prisma.itemAgenda.findMany({
       where: {
         alunoId: usuario.id,
         ...ESTA_NA_AGENDA,
         status: StatusItemAgenda.CONFIRMADO,
         comunicado: {
           deletadoEm: null,
+          status: StatusComunicado.PUBLICADO,
           inicioEvento: { not: null },
           fimEvento: { gte: this.relogio.agora() },
         },
@@ -127,6 +177,8 @@ export class AgendaService {
       orderBy: ORDEM_DO_EVENTO,
       take: QUANTOS_PROXIMOS,
     });
+
+    return registros.map(paraItem);
   }
 
   /** `GET /agenda/exportar.ics` — os `CONFIRMADO` com evento (§5.8.1). */
@@ -157,6 +209,7 @@ export class AgendaService {
         fim: item.comunicado.fimEvento,
         titulo: item.comunicado.titulo,
         local: item.comunicado.local,
+        cancelado: eventoFoiCancelado(item.comunicado),
       });
     }
 
@@ -171,7 +224,7 @@ export class AgendaService {
     comunicadoId: string,
     usuario: UsuarioAutenticado,
   ): Promise<ItemDaAgenda> {
-    const comunicado = await this.carregarComunicado(comunicadoId, usuario);
+    const comunicado = await this.carregarComunicado(comunicadoId, usuario, 'agir');
 
     if (comunicado.nivel !== NivelObrig.OPCIONAL) {
       throw new NivelIncompativel(
@@ -206,14 +259,23 @@ export class AgendaService {
     });
 
     if (item.marcadoEm !== null) {
-      return item;
+      return paraItem(item);
     }
 
-    return this.prisma.itemAgenda.update({
-      where: chave,
-      data: { marcadoEm: agora },
-      select: SELECAO_DE_ITEM,
-    });
+    // A linha pode ser a de um obrigatório dispensado que virou opcional
+    // (§5.8.3): marcar é o aluno dizendo que vai, então a dispensa antiga cai.
+    return paraItem(
+      await this.prisma.itemAgenda.update({
+        where: chave,
+        data: {
+          marcadoEm: agora,
+          status: StatusItemAgenda.CONFIRMADO,
+          justificativa: null,
+          dispensadoEm: null,
+        },
+        select: SELECAO_DE_ITEM,
+      }),
+    );
   }
 
   /**
@@ -226,7 +288,7 @@ export class AgendaService {
     comunicadoId: string,
     usuario: UsuarioAutenticado,
   ): Promise<void> {
-    const comunicado = await this.carregarComunicado(comunicadoId, usuario);
+    const comunicado = await this.carregarComunicado(comunicadoId, usuario, 'agir');
 
     if (comunicado.nivel === NivelObrig.OBRIGATORIO) {
       throw new DispensaNaoPermitida();
@@ -253,7 +315,7 @@ export class AgendaService {
     dto: DispensaDto,
     usuario: UsuarioAutenticado,
   ): Promise<ItemDaAgenda> {
-    const comunicado = await this.carregarComunicado(comunicadoId, usuario);
+    const comunicado = await this.carregarComunicado(comunicadoId, usuario, 'agir');
 
     if (comunicado.nivel !== NivelObrig.OBRIGATORIO) {
       throw new NivelIncompativel(
@@ -309,7 +371,7 @@ export class AgendaService {
           tipo: 'DISPENSA_REGISTRADA',
           titulo: 'Dispensa registrada',
           mensagem: `${usuario.nome} justificou a ausência em "${comunicado.titulo}".`,
-          linkRelativo: LINKS.participantes(comunicadoId),
+          ...ALVOS.participantes(comunicadoId),
         },
         tx,
       );
@@ -328,7 +390,7 @@ export class AgendaService {
         tx,
       );
 
-      return item;
+      return paraItem(item);
     });
   }
 
@@ -337,7 +399,7 @@ export class AgendaService {
     comunicadoId: string,
     usuario: UsuarioAutenticado,
   ): Promise<void> {
-    await this.carregarComunicado(comunicadoId, usuario);
+    await this.carregarComunicado(comunicadoId, usuario, 'agir');
 
     const dispensado = await this.prisma.itemAgenda.findFirst({
       where: {
@@ -386,7 +448,8 @@ export class AgendaService {
     comunicadoId: string,
     usuario: UsuarioAutenticado,
   ): Promise<ItemDaAgenda> {
-    const comunicado = await this.carregarComunicado(comunicadoId, usuario);
+    // Ler é "abrir": vale também para o arquivado que está na agenda (§5.8.3).
+    const comunicado = await this.carregarComunicado(comunicadoId, usuario, 'ver');
 
     const agora = this.relogio.agora();
     const chave = this.chave(usuario.id, comunicadoId);
@@ -405,28 +468,41 @@ export class AgendaService {
       select: SELECAO_DE_ITEM,
     });
 
+    // Quem abriu o comunicado já viu os avisos dele — inclusive os que
+    // chegaram depois da primeira leitura, como uma mudança de horário.
+    await this.notificacoes.marcarLidasDaEntidade(
+      usuario.id,
+      'Comunicado',
+      comunicadoId,
+    );
+
     if (item.lidoEm !== null) {
-      return item;
+      return paraItem(item);
     }
 
-    return this.prisma.itemAgenda.update({
-      where: chave,
-      data: { lidoEm: agora },
-      select: SELECAO_DE_ITEM,
-    });
+    return paraItem(
+      await this.prisma.itemAgenda.update({
+        where: chave,
+        data: { lidoEm: agora },
+        select: SELECAO_DE_ITEM,
+      }),
+    );
   }
 
   /**
-   * Carrega o comunicado e aplica a mesma regra de `GET /comunicados/:id`: o
-   * aluno só age sobre o que consegue abrir.
+   * Carrega o comunicado e aplica a política do aluno: `ver` é a regra de
+   * `GET /comunicados/:id` (inclui o arquivado que está na agenda); `agir` é
+   * a de marcar e dispensar, só sobre o publicado em exibição (§5.8.3).
    */
   private async carregarComunicado(
     id: string,
     usuario: UsuarioAutenticado,
+    modo: 'ver' | 'agir',
   ): Promise<ComunicadoDaAgenda> {
     const comunicado = await this.prisma.comunicado.findFirst({
       where: { id, deletadoEm: null },
       select: {
+        id: true,
         titulo: true,
         autorId: true,
         status: true,
@@ -442,7 +518,11 @@ export class AgendaService {
       throw new ComunicadoNaoEncontrado();
     }
 
-    await this.politica.garantirPodeVer(comunicado, usuario);
+    if (modo === 'ver') {
+      await this.politica.garantirPodeVer(comunicado, usuario);
+    } else {
+      await this.politica.garantirPodeAgir(comunicado, usuario);
+    }
 
     return comunicado;
   }

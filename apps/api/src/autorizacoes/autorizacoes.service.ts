@@ -33,7 +33,7 @@ import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { ConflitoService } from '../conflitos/conflito.service';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
-import { LINKS } from '../notificacoes/tipos';
+import { ALVOS } from '../notificacoes/tipos';
 import type { TipoDeNotificacao } from '../notificacoes/tipos';
 
 const PESSOA = { select: { id: true, nome: true } } as const;
@@ -147,7 +147,7 @@ export class AutorizacoesService {
           tipo: 'AUTORIZACAO_SOLICITADA',
           titulo: 'Autorização solicitada',
           mensagem: `${usuario.nome} pediu autorização para publicar "${comunicado.titulo}".`,
-          linkRelativo: LINKS.autorizacao(solicitacao.id),
+          ...ALVOS.autorizacao(solicitacao.id),
         },
         tx,
       );
@@ -436,7 +436,7 @@ export class AutorizacoesService {
           tipo: decisao.evento,
           titulo: decisao.titulo,
           mensagem: decisao.mensagem(solicitacao.comunicado.titulo),
-          linkRelativo: LINKS.comunicado(solicitacao.comunicadoId),
+          ...ALVOS.comunicado(solicitacao.comunicadoId),
         },
         tx,
       );

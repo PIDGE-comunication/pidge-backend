@@ -14,8 +14,10 @@ import {
   ConflitoNaoEncontrado,
   ContaDesativada,
   CredenciaisInvalidas,
+  CredencialIncompativel,
   CursoComAlunos,
   CursoDuplicado,
+  CursoInativo,
   CursoNaoEncontrado,
   DispensaNaoPermitida,
   EmailEmUso,
@@ -25,6 +27,7 @@ import {
   NaoEAutor,
   NivelIncompativel,
   NotificacaoNaoEncontrada,
+  OperacaoNaPropriaConta,
   PlanilhaInvalida,
   RelatorioIndisponivel,
   SegmentoVazio,
@@ -73,8 +76,11 @@ const CASOS: ReadonlyArray<readonly [CodigoDeErro, ConstrutorDeErro]> = [
   ['AUTORIZACAO_NAO_ENCONTRADA', AutorizacaoNaoEncontrada],
   ['NOTIFICACAO_NAO_ENCONTRADA', NotificacaoNaoEncontrada],
 
-  // Incorporado à tabela em 24/11/2026.
+  // Incorporados à tabela em 24/11/2026.
   ['RELATORIO_INDISPONIVEL', RelatorioIndisponivel],
+  ['OPERACAO_NA_PROPRIA_CONTA', OperacaoNaPropriaConta],
+  ['CURSO_INATIVO', CursoInativo],
+  ['CREDENCIAL_INCOMPATIVEL', CredencialIncompativel],
 ];
 
 describe('Exceções de domínio (tabela 4.1)', () => {

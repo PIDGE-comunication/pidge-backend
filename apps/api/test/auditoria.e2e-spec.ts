@@ -262,8 +262,15 @@ describe('Auditoria (e2e)', () => {
       });
       expect(edicao.payloadAntes).toMatchObject({ nome: 'E2E Gestora Auditada' });
       expect(edicao.payloadDepois).toMatchObject({ nome: 'E2E Gestora Renomeada' });
-      expect(credenciais.payloadAntes).toEqual({ email: 'e2e.aud.nova@pidge.test' });
-      expect(credenciais.payloadDepois).toEqual({ email: 'e2e.aud.outra@pidge.test' });
+      // Desde 24/11/2026 a rota troca também a matrícula, e o log guarda as duas.
+      expect(credenciais.payloadAntes).toEqual({
+        email: 'e2e.aud.nova@pidge.test',
+        matricula: null,
+      });
+      expect(credenciais.payloadDepois).toEqual({
+        email: 'e2e.aud.outra@pidge.test',
+        matricula: null,
+      });
       expect(resetada.payloadAntes).toBeNull();
       expect(resetada.payloadDepois).toBeNull();
       expect(status.payloadAntes).toEqual({ ativo: true });

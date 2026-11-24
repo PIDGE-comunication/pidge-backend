@@ -5,6 +5,7 @@ import { ListarNotificacoesDto } from './dto/listar-notificacoes.dto';
 import type {
   ContagemDeNotificacoes,
   ConteudoDaNotificacao,
+  EntidadeDaNotificacao,
   NotificacaoDaResposta,
 } from './tipos';
 import type { UsuarioAutenticado } from '../auth/tipos';
@@ -19,6 +20,8 @@ const SELECAO_DE_NOTIFICACAO = {
   titulo: true,
   mensagem: true,
   linkRelativo: true,
+  entidade: true,
+  entidadeId: true,
   lidaEm: true,
   criadoEm: true,
 } satisfies Prisma.NotificacaoSelect;
@@ -137,15 +140,19 @@ export class NotificacoesService {
   }
 
   /**
-   * Marca como lidas as notificações do usuário que apontam para um link.
-   * É o que `POST /conflitos/:id/ciente` usa (§5.7).
+   * Marca como lidas as notificações do usuário sobre uma entidade.
+   *
+   * É o que `POST /conflitos/:id/ciente` (§5.7) e `POST /comunicados/:id/leitura`
+   * (§5.8) usam: quem abriu o conflito ou o comunicado já viu o aviso dele.
    */
-  async marcarLidasPorLink(
+  async marcarLidasDaEntidade(
     usuarioId: string,
-    linkRelativo: string,
+    entidade: EntidadeDaNotificacao,
+    entidadeId: string,
+    tx: Prisma.TransactionClient = this.prisma,
   ): Promise<number> {
-    const { count } = await this.prisma.notificacao.updateMany({
-      where: { usuarioId, linkRelativo, lidaEm: null },
+    const { count } = await tx.notificacao.updateMany({
+      where: { usuarioId, entidade, entidadeId, lidaEm: null },
       data: { lidaEm: this.relogio.agora() },
     });
 

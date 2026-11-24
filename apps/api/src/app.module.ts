@@ -15,6 +15,7 @@ import { TrocaDeSenhaGuard } from './auth/guards/troca-de-senha.guard';
 import { AutorizacoesModule } from './autorizacoes/autorizacoes.module';
 import { ComumModule } from './comum/comum.module';
 import { FiltroDeExcecaoGlobal } from './comum/erros/filtro-de-excecao-global';
+import { ManutencaoModule } from './manutencao/manutencao.module';
 import { ComunicadosModule } from './comunicados/comunicados.module';
 import { ConflitosModule } from './conflitos/conflitos.module';
 import { CursosModule } from './cursos/cursos.module';
@@ -48,6 +49,8 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     DashboardModule,
     // Relatórios de engajamento (§5.9).
     RelatoriosModule,
+    // Rotina de hora em hora: fim da exibição, limpeza e retenção.
+    ManutencaoModule,
   ],
   providers: [
     // Registrado por DI para que o filtro receba o RelogioService.

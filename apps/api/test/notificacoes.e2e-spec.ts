@@ -489,6 +489,8 @@ describe('Notificações (e2e)', () => {
       ]);
       expect(Object.keys(resposta.dados[0]).sort()).toEqual([
         'criadoEm',
+        'entidade',
+        'entidadeId',
         'id',
         'lidaEm',
         'linkRelativo',

@@ -278,6 +278,10 @@ model Anexo {
   enviadoPorId String?     @map("enviado_por_id")
   enviadoPor   Usuario?    @relation("anexoEnviado", fields: [enviadoPorId], references: [id], onDelete: SetNull)
 
+  /// Quando o arquivo foi enviado. Existe para a rotina de manutenção apagar o
+  /// anexo órfão (nunca vinculado, ou tirado do comunicado) depois de 24h.
+  criadoEm     DateTime    @default(now()) @map("criado_em")
+
   @@index([comunicadoId])
   @@map("anexo")
 }
@@ -356,10 +360,19 @@ model Notificacao {
   titulo       String
   mensagem     String
   linkRelativo String?   @map("link_relativo")
+
+  /// De que a notificação fala: `Comunicado`, `Conflito` ou
+  /// `SolicitacaoAutorizacao`, e o id. É por aqui — e não pelo texto do link —
+  /// que `POST /conflitos/:id/ciente` e `POST /comunicados/:id/leitura` acham
+  /// as notificações a marcar como lidas.
+  entidade     String?
+  entidadeId   String?   @map("entidade_id")
+
   lidaEm       DateTime? @map("lida_em")
   criadoEm     DateTime  @default(now()) @map("criado_em")
 
   @@index([usuarioId, lidaEm])
+  @@index([usuarioId, entidade, entidadeId])
   @@map("notificacao")
 }
 

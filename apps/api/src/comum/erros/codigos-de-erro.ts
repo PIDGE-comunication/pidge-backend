@@ -52,6 +52,11 @@ export const CODIGOS_DE_ERRO = {
 
   // Incorporado em 24/11/2026, com os relatórios de engajamento (§5.9).
   RELATORIO_INDISPONIVEL: HttpStatus.CONFLICT,
+
+  // Incorporados em 24/11/2026, com as regras pendentes (tarefa 11).
+  OPERACAO_NA_PROPRIA_CONTA: HttpStatus.UNPROCESSABLE_ENTITY,
+  CURSO_INATIVO: HttpStatus.UNPROCESSABLE_ENTITY,
+  CREDENCIAL_INCOMPATIVEL: HttpStatus.UNPROCESSABLE_ENTITY,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoDeErro = keyof typeof CODIGOS_DE_ERRO;

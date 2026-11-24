@@ -22,6 +22,10 @@ export interface Ambiente {
 
 /** Sobe a aplicação com a mesma configuração do main.ts. */
 export async function subirAplicacao(): Promise<Ambiente> {
+  // A rotina de hora em hora arquivaria e apagaria dados no meio de um suite.
+  // Quem testa a manutenção chama `ManutencaoService.executar()` direto.
+  process.env.ROTINAS_HABILITADAS = 'false';
+
   const modulo = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();

@@ -130,6 +130,8 @@ describe('AutorizacoesService.solicitar', () => {
         titulo: 'Autorização solicitada',
         mensagem: 'Fulano pediu autorização para publicar "Festa junina".',
         linkRelativo: `/autorizacoes/${SOLICITACAO}`,
+        entidade: 'SolicitacaoAutorizacao',
+        entidadeId: SOLICITACAO,
       },
       tx,
     );

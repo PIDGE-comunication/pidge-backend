@@ -9,6 +9,8 @@ import {
 import { SegmentacaoService } from '../comunicados/segmentacao.service';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
+import { ALVOS } from '../notificacoes/tipos';
 
 /**
  * Cliente do Prisma dentro ou fora de transação.
@@ -23,12 +25,25 @@ type ClienteDeEscrita = Prisma.TransactionClient;
 export interface ComunicadoDoFanOut {
   id: string;
   nivel: NivelObrig;
+  /** Para o texto do aviso de obrigatório novo. */
+  titulo: string;
+  /** Evento que já terminou não gera aviso (§5.10.1). */
+  fimEvento: Date | null;
 }
 
 export interface ResultadoDoFanOut {
   criados: number;
   removidos: number;
 }
+
+/** O aluno fez alguma coisa com o item — é o que não pode ser apagado (§5.8.3). */
+const COM_INTERACAO = {
+  OR: [
+    { lidoEm: { not: null } },
+    { marcadoEm: { not: null } },
+    { status: StatusItemAgenda.DISPENSADO },
+  ],
+} satisfies Prisma.ItemAgendaWhereInput;
 
 /**
  * Fan-out de agenda (§2.4).
@@ -37,12 +52,23 @@ export interface ResultadoDoFanOut {
  * comunicado `OBRIGATORIO` cria um `ItemAgenda` `CONFIRMADO` para cada aluno do
  * público-alvo. A escala da escola (centenas a poucos milhares de alunos) torna
  * isso barato e deixa as consultas de agenda triviais.
+ *
+ * Duas regras decididas em 24/11/2026 (§5.8.3):
+ *
+ * - **O fan-out nunca apaga registro do aluno.** Quando um obrigatório deixa de
+ *   valer para alguém, o item sem interação é apagado; o que tem leitura,
+ *   marcação ou dispensa só sai da agenda (`automatico = false`) e a linha
+ *   fica — é nela que mora a justificativa que a §10, item 6, manda guardar.
+ * - **Quem ganha um obrigatório é avisado**, em qualquer caminho — publicação,
+ *   edição, matrícula nova, reativação, transferência —, se o evento ainda não
+ *   terminou.
  */
 @Injectable()
 export class FanOutService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly segmentacao: SegmentacaoService,
+    private readonly notificacoes: NotificacoesService,
     private readonly relogio: RelogioService,
   ) {}
 
@@ -63,14 +89,26 @@ export class FanOutService {
   ): Promise<ResultadoDoFanOut> {
     if (comunicado.nivel !== NivelObrig.OBRIGATORIO) {
       // Deixou de ser obrigatório: o que a publicação tinha criado sai da
-      // agenda, porque nível `INFORMATIVO` não vai para a agenda e `OPCIONAL`
-      // só entra por escolha do aluno (§2.3).
-      const { count } = await tx.itemAgenda.deleteMany({
-        where: { comunicadoId: comunicado.id, automatico: true },
-      });
+      // agenda, porque `INFORMATIVO` não vai para a agenda e `OPCIONAL` só
+      // entra por escolha do aluno (§2.3). Quem tinha marcado o opcional
+      // antes de ele virar obrigatório continua com a marcação.
+      const removidos = await this.retirar(
+        { comunicadoId: comunicado.id },
+        { manterMarcacao: comunicado.nivel === NivelObrig.OPCIONAL },
+        tx,
+      );
 
-      return { criados: 0, removidos: count };
+      return { criados: 0, removidos };
     }
+
+    const jaTinham = await tx.itemAgenda.findMany({
+      where: {
+        comunicadoId: comunicado.id,
+        automatico: true,
+        alunoId: { in: publicoAlvo },
+      },
+      select: { alunoId: true },
+    });
 
     const { count: criados } = await tx.itemAgenda.createMany({
       data: publicoAlvo.map((alunoId) => ({
@@ -88,14 +126,20 @@ export class FanOutService {
       tx,
     );
 
-    // Quem saiu do público-alvo por uma reedição da segmentação perde o item.
-    const { count: removidos } = await tx.itemAgenda.deleteMany({
-      where: {
-        comunicadoId: comunicado.id,
-        automatico: true,
-        alunoId: { notIn: publicoAlvo },
-      },
-    });
+    const jaTinhamIds = new Set(jaTinham.map((item) => item.alunoId));
+    await this.avisarObrigatorio(
+      publicoAlvo.filter((alunoId) => !jaTinhamIds.has(alunoId)),
+      comunicado,
+      tx,
+    );
+
+    // Quem saiu do público-alvo por uma reedição da segmentação perde o item —
+    // ou, se fez alguma coisa com ele, só o tira da agenda.
+    const removidos = await this.retirar(
+      { comunicadoId: comunicado.id, alunoId: { notIn: publicoAlvo } },
+      { manterMarcacao: false },
+      tx,
+    );
 
     return { criados, removidos };
   }
@@ -147,10 +191,11 @@ export class FanOutService {
   /**
    * Refaz a agenda de um aluno que mudou de público-alvo.
    *
-   * É o caso da transferência de turma: `PATCH /usuarios/:id` troca curso,
-   * série ou turno e o aluno passa a pertencer a outro recorte. Ele perde os
-   * obrigatórios da turma antiga e ganha os da nova, como se tivesse sido
-   * matriculado ali desde o começo.
+   * É o caso da transferência de turma (`PATCH /usuarios/:id` troca curso,
+   * série ou turno) e da reativação da conta (`PATCH /usuarios/:id/status`).
+   * Ele ganha os obrigatórios vigentes da turma de agora e perde os da turma
+   * antiga — mas só os que ainda estão em exibição: comunicado encerrado é
+   * histórico e nunca é mexido (§5.8.3).
    *
    * Fica restrito ao ano letivo informado: matrícula de ano anterior é
    * histórico e não se mexe nela.
@@ -172,28 +217,65 @@ export class FanOutService {
       return { criados: 0, removidos: 0 };
     }
 
-    const { count: removidos } = await tx.itemAgenda.deleteMany({
-      where: {
+    const removidos = await this.retirar(
+      {
         alunoId,
-        automatico: true,
-        comunicado: { anoLetivo },
-        comunicadoId: { notIn: alcancam },
+        comunicadoId: { notIn: alcancam.map((comunicado) => comunicado.id) },
+        comunicado: {
+          anoLetivo,
+          status: StatusComunicado.PUBLICADO,
+          deletadoEm: null,
+          fimExibicao: { gte: this.relogio.agora() },
+        },
       },
-    });
+      { manterMarcacao: false },
+      tx,
+    );
 
     return { criados: await this.criarItens(alunoId, alcancam, tx), removidos };
   }
 
   /**
-   * Ids dos obrigatórios publicados e ainda vigentes que alcançam a matrícula
-   * do aluno naquele ano. `null` quando não há matrícula — que é diferente de
-   * uma lista vazia, onde a matrícula existe e não casa com nada.
+   * Tira itens automáticos da agenda sem apagar o que o aluno fez (§5.8.3).
+   *
+   * Item com leitura, marcação ou dispensa vira registro (`automatico =
+   * false`); o resto é apagado. `manterMarcacao` deixa na agenda quem tinha
+   * marcado o comunicado por conta própria — só faz sentido quando ele volta
+   * a ser `OPCIONAL` e o aluno continua no público.
+   *
+   * Devolve quantos itens saíram da agenda, apagados ou não.
+   */
+  private async retirar(
+    where: Prisma.ItemAgendaWhereInput,
+    opcoes: { manterMarcacao: boolean },
+    tx: ClienteDeEscrita,
+  ): Promise<number> {
+    const automaticos = { ...where, automatico: true };
+
+    const { count: preservados } = await tx.itemAgenda.updateMany({
+      where: { AND: [automaticos, COM_INTERACAO] },
+      data: opcoes.manterMarcacao
+        ? { automatico: false }
+        : { automatico: false, marcadoEm: null },
+    });
+
+    const { count: apagados } = await tx.itemAgenda.deleteMany({
+      where: automaticos,
+    });
+
+    return preservados + apagados;
+  }
+
+  /**
+   * Os obrigatórios publicados e ainda vigentes que alcançam a matrícula do
+   * aluno naquele ano. `null` quando não há matrícula — que é diferente de uma
+   * lista vazia, onde a matrícula existe e não casa com nada.
    */
   private async obrigatoriosVigentesQueAlcancam(
     alunoId: string,
     anoLetivo: number,
     tx: ClienteDeEscrita,
-  ): Promise<string[] | null> {
+  ): Promise<ComunicadoDoFanOut[] | null> {
     const matricula = await tx.perfilAluno.findUnique({
       where: { usuarioId_anoLetivo: { usuarioId: alunoId, anoLetivo } },
       select: { cursoId: true, serie: true, turno: true },
@@ -203,7 +285,7 @@ export class FanOutService {
       return null;
     }
 
-    const comunicados = await tx.comunicado.findMany({
+    return tx.comunicado.findMany({
       where: {
         status: StatusComunicado.PUBLICADO,
         deletadoEm: null,
@@ -212,19 +294,24 @@ export class FanOutService {
         fimExibicao: { gte: this.relogio.agora() },
         segmentos: this.segmentacao.segmentosQueAlcancam(matricula),
       },
-      select: { id: true },
+      select: { id: true, nivel: true, titulo: true, fimEvento: true },
     });
-
-    return comunicados.map((comunicado) => comunicado.id);
   }
 
   private async criarItens(
     alunoId: string,
-    comunicadosIds: string[],
+    comunicados: ComunicadoDoFanOut[],
     tx: ClienteDeEscrita,
   ): Promise<number> {
+    const ids = comunicados.map((comunicado) => comunicado.id);
+
+    const jaTinham = await tx.itemAgenda.findMany({
+      where: { alunoId, automatico: true, comunicadoId: { in: ids } },
+      select: { comunicadoId: true },
+    });
+
     const { count } = await tx.itemAgenda.createMany({
-      data: comunicadosIds.map((comunicadoId) => ({
+      data: ids.map((comunicadoId) => ({
         alunoId,
         comunicadoId,
         status: StatusItemAgenda.CONFIRMADO,
@@ -233,10 +320,14 @@ export class FanOutService {
       skipDuplicates: true,
     });
 
-    await this.assumirItensDoAluno(
-      { alunoId, comunicadoId: { in: comunicadosIds } },
-      tx,
-    );
+    await this.assumirItensDoAluno({ alunoId, comunicadoId: { in: ids } }, tx);
+
+    const jaTinhamIds = new Set(jaTinham.map((item) => item.comunicadoId));
+    for (const comunicado of comunicados) {
+      if (!jaTinhamIds.has(comunicado.id)) {
+        await this.avisarObrigatorio([alunoId], comunicado, tx);
+      }
+    }
 
     return count;
   }
@@ -259,5 +350,34 @@ export class FanOutService {
       where: { ...where, automatico: false },
       data: { automatico: true },
     });
+  }
+
+  /**
+   * `COMUNICADO_OBRIGATORIO` para quem acabou de ganhar o item (§5.10.1).
+   * Evento que já terminou não gera aviso: não há mais o que fazer com ele.
+   */
+  private async avisarObrigatorio(
+    alunos: string[],
+    comunicado: ComunicadoDoFanOut,
+    tx: ClienteDeEscrita,
+  ): Promise<void> {
+    if (
+      alunos.length === 0 ||
+      comunicado.fimEvento === null ||
+      comunicado.fimEvento <= this.relogio.agora()
+    ) {
+      return;
+    }
+
+    await this.notificacoes.notificar(
+      alunos,
+      {
+        tipo: 'COMUNICADO_OBRIGATORIO',
+        titulo: 'Novo comunicado obrigatório',
+        mensagem: `"${comunicado.titulo}" entrou na sua agenda.`,
+        ...ALVOS.comunicado(comunicado.id),
+      },
+      tx,
+    );
   }
 }

@@ -3,9 +3,9 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-11-24 · tarefas 1 a 10 feitas (a 10 na branch
-`tarefa-10-relatorios`) · a §11 da especificação acabou · próximo passo:
-**tarefa 11, regras pendentes** — ver seção 3
+**Última atualização:** 2026-11-24 · tarefas 1 a 11 feitas (a 11 na branch
+`tarefa-11-regras-pendentes`) · a §11 da especificação acabou · próximo passo:
+**tarefa 12, produção** — ver seção 3
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -56,8 +56,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 523 unitários
-pnpm test:e2e                 # 392 e2e, exigem Postgres no ar
+pnpm test                     # 548 unitários
+pnpm test:e2e                 # 420 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-11-24, nestes números exatos, com Node 26.13.1 (LTS). Se você clonou e algum
@@ -114,7 +114,7 @@ direto no banco, sem `Conflito` registrado: a detecção os enxerga, mas
 Levantado em 24/11/2026 e decidido com o dono do projeto, uma pergunta por vez.
 São três blocos, cada um numa branch e num PR, nesta ordem:
 
-- [ ] **11. Regras pendentes** (`tarefa-11-regras-pendentes`) — o fan-out para
+- [x] **11. Regras pendentes** (`tarefa-11-regras-pendentes`) — o fan-out para
       de apagar histórico, reativação repõe a agenda, notificações novas
       (`EVENTO_CANCELADO`, `EVENTO_ALTERADO`, obrigatório para quem chega
       depois), arquivar cancela o evento futuro, `COMUNICADO_EDITADO` na
@@ -357,6 +357,27 @@ ele antes.
       `ARQUIVADO` (senão `409 RELATORIO_INDISPONIVEL`, o 17º código extra da
       tabela 4.1); a exportação leva a justificativa e cada download grava
       `PARTICIPANTES_EXPORTADOS` no log — a única leitura auditada.
+- [x] **Regras pendentes (tarefa 11), decididas em 24/11/2026**, escritas nas
+      §5.2.2, §5.8.3, §5.10.1, §5.11.1 e §6.5:
+      o fan-out nunca apaga o que o aluno fez (item com leitura ou dispensa só
+      sai da agenda) e nunca mexe em comunicado encerrado; reativar aluno
+      repõe a agenda; `COMUNICADO_OBRIGATORIO` avisa quem ganha um
+      obrigatório por qualquer caminho, se o evento não acabou; arquivar antes
+      do evento é cancelá-lo (`EVENTO_CANCELADO`, `STATUS:CANCELLED` no
+      `.ics`), e o aluno ainda abre o arquivado da agenda, só para ler;
+      `EVENTO_ALTERADO` quando data, horário ou local mudam;
+      `COMUNICADO_EDITADO` no log só para publicado; SA não desativa nem
+      exclui a si mesmo; credenciais trocam matrícula e aceitam `email: null`
+      para aluno; curso desativado não aceita matrícula nova; rotina de hora
+      em hora (fim da exibição, limpeza, órfãos, retenção); painel do SA com
+      os comunicados dele; `Notificacao.entidade`/`entidadeId`. Três códigos
+      novos na tabela 4.1: `OPERACAO_NA_PROPRIA_CONTA`, `CURSO_INATIVO`,
+      `CREDENCIAL_INCOMPATIVEL`. Duas colunas novas: `Anexo.criadoEm` e
+      `Notificacao.entidade`/`entidadeId` (migration
+      `20261124201753_tarefa_11_criado_em_e_entidade`).
+- [x] **A rotina não usa `@nestjs/schedule`**, embora tenha sido aprovado:
+      `setInterval` com os ganchos do Nest resolve de hora em hora sem
+      dependência nova.
 - [x] **Os seis pontos da §10 estão fechados** e a própria §10 registra cada
       decisão. Nenhum deles exige mudança de schema.
 - [x] **`SegmentacaoService` ganhou módulo próprio** (`SegmentacaoModule`).
@@ -378,29 +399,14 @@ Em 17/08/2026 os pontos da §10 foram todos decididos, os códigos de erro
 entraram na tabela 4.1 e a transferência de turma passou a refazer a agenda. O
 que resta, em ordem de urgência:
 
-- [ ] **Trocar a matrícula de alguém** (erro de digitação da secretaria) hoje só
-      pelo banco: `PATCH /usuarios/:id/credenciais` só mexe no e-mail. Como a
-      matrícula virou login, vale decidir se essa rota passa a aceitá-la. Não
-      trava nada.
+Em 24/11/2026 a tarefa 11 resolveu a troca de matrícula, a limpeza de
+upload órfão, a notificação de quem chega depois, o log da edição, a
+retenção e o fim da exibição automático. O que resta:
+
 - [ ] **Backup dos anexos em produção.** Os arquivos de `POST /uploads` ficam
       numa pasta do servidor, e o banco guarda só o registro: backup só do
-      banco devolve comunicados com anexos que não abrem. Quando houver
-      servidor, seguir o checklist de `docs/pendencias-tecnicas.md`, item 14
-      (volume, backup conjunto, cópia fora da máquina, teste de restauração).
-      **Nada disso foi feito ainda** — depende de onde o sistema vai rodar.
-- [ ] **Limpeza de upload órfão.** Arquivo enviado e nunca vinculado fica para
-      sempre. Limpar por idade pede `Anexo.criadoEm`, que é mudança de schema.
-- [ ] **`COMUNICADO_OBRIGATORIO` só é enviada na publicação.** Aluno
-      matriculado depois, ou alcançado por uma edição, ganha o item na agenda
-      sem ser avisado. Decidir se esses casos notificam. Item 17 das
-      pendências.
-- [ ] **Editar comunicado publicado não vai para o log de auditoria**, embora
-      mexa na agenda de alunos. Decidir se entra. Item 17.
-- [ ] **Sem política de retenção** para notificações e logs: ficam para
-      sempre. Item 17.
-- [ ] **"Fim da exibição" não arquiva sozinho.** A §6.1 prevê a transição,
-      mas não há rotina agendada; comunicado vencido segue `PUBLICADO`.
-      Decidir se haverá. Item 15 das pendências.
+      banco devolve comunicados com anexos que não abrem. **Entra na tarefa
+      12**, com o checklist de `docs/pendencias-tecnicas.md`, item 14.
 
 O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
 indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
@@ -482,14 +488,32 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 11: regras pendentes.** A lista do que entra está na seção 3; o
-detalhe de cada decisão será escrito na especificação à medida que for
-implementado. Comece pelo fan-out — hoje `FanOutService.ressincronizarAluno`
-apaga **todos** os itens automáticos do ano que não estão mais em exibição,
-inclusive de eventos que já passaram, levando junto dispensa e justificativa.
-A regra decidida: comunicado encerrado nunca é tocado; item com leitura ou
-dispensa sai da agenda (`automatico = false`, `marcadoEm = null`) mas a linha
-fica.
+**Tarefa 12: produção** (seção 3). Decidido em 24/11/2026: VPS Linux com
+Docker Compose (API + Postgres + Caddy para HTTPS), limite de tentativas no
+login por IP+identificador (`@nestjs/throttler`, `429 MUITAS_TENTATIVAS`, sem
+bloquear conta, falha de login auditada), helmet, `GET /saude`, `trust proxy`,
+validação do `.env` no boot e backup conjunto de banco e uploads.
+
+### O que a tarefa 11 deixou pronto
+
+- **`FanOutService` é o único lugar que avisa `COMUNICADO_OBRIGATORIO`.** Quem
+  chamar `sincronizar`, `replicarObrigatoriosVigentes` ou
+  `ressincronizarAluno` não precisa (nem deve) notificar por fora.
+- **O fan-out nunca apaga item com interação** (`retirar`, com o filtro
+  `COM_INTERACAO`). Se for escrever outro caminho que tire alunos de um
+  obrigatório, passe por ele.
+- **Política do aluno em duas:** `garantirPodeVer` (abrir, anexo, leitura —
+  inclui o arquivado da agenda) e `garantirPodeAgir` (marcar, dispensar).
+  Para `garantirPodeVer` reconhecer o histórico, o objeto precisa trazer `id`.
+- **Notificação nova:** espalhe `...ALVOS.x(id)` no conteúdo, nunca monte
+  `linkRelativo` à mão — é o que garante `entidade`/`entidadeId` certos.
+- **`ComunicadosService.avisarCancelamento`** roda antes de `fanOut.limpar`:
+  depois não há mais de quem era a agenda.
+- **A rotina mora em `src/manutencao/`.** Nos e2e ela fica desligada
+  (`test/ambiente.ts`); para testar, `app.get(ManutencaoService).executar()`.
+  Ela arquiva o que venceu no banco inteiro — inclusive os comunicados do
+  seed, que são de setembro a novembro de 2026.
+- **`ConflitoService.reavaliar`** aceita ator nulo e `{ notificar: false }`.
 
 ### O que a tarefa 10 deixou pronto
 

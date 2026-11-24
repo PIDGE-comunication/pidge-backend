@@ -29,11 +29,11 @@ export interface DashboardDoAluno {
   naoLidos: ComunicadoResumido[];
 }
 
-/** O `painel` de Admin e Grêmio (§8). */
-export interface DashboardDaGestao {
-  papel: typeof Papel.ADMIN | typeof Papel.GREMIO;
-  notificacoesNaoLidas: number;
-  conflitosPendentes: number;
+/**
+ * Os comunicados do próprio usuário. Da gestão desde a tarefa 9; do Super
+ * Admin desde 24/11/2026, porque a matriz da §7 o deixa criar e publicar.
+ */
+export interface ComunicadosDoAutor {
   /** Quantos comunicados o usuário tem em cada status. Sempre os seis. */
   meusComunicados: Record<StatusComunicado, number>;
   ultimosComunicados: ComunicadoDoPainel[];
@@ -41,8 +41,15 @@ export interface DashboardDaGestao {
   proximosEventos: ComunicadoDoPainel[];
 }
 
+/** O `painel` de Admin e Grêmio (§8). */
+export interface DashboardDaGestao extends ComunicadosDoAutor {
+  papel: typeof Papel.ADMIN | typeof Papel.GREMIO;
+  notificacoesNaoLidas: number;
+  conflitosPendentes: number;
+}
+
 /** O `painel` do Super Admin (§8). */
-export interface DashboardDoSuperAdmin {
+export interface DashboardDoSuperAdmin extends ComunicadosDoAutor {
   papel: typeof Papel.SUPER_ADMIN;
   notificacoesNaoLidas: number;
   conflitosPendentes: number;

@@ -20,9 +20,12 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AuthService } from '../auth/auth.service';
 import { SenhaService } from '../auth/senha.service';
 import {
+  CredencialIncompativel,
+  CursoInativo,
   CursoNaoEncontrado,
   EmailEmUso,
   MatriculaEmUso,
+  OperacaoNaPropriaConta,
   UsuarioNaoEncontrado,
 } from '../comum/erros/erros-de-dominio';
 import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada';
@@ -141,7 +144,7 @@ export class UsuariosService {
     }
 
     if (dto.papel === Papel.ALUNO) {
-      await this.garantirCursoExiste(this.exigir(dto.cursoId, 'cursoId'));
+      await this.garantirCursoAceitaMatricula(this.exigir(dto.cursoId, 'cursoId'));
       await this.garantirMatriculaLivre(this.exigir(dto.matricula, 'matricula'));
     }
 
@@ -218,8 +221,11 @@ export class UsuariosService {
       );
     }
 
-    if (dto.cursoId !== undefined) {
-      await this.garantirCursoExiste(dto.cursoId);
+    // Transferir para um curso desativado é matrícula nova nele: recusado.
+    // Manter o curso de agora (mudando só série ou turno) é permitido mesmo
+    // que ele esteja desativado — o aluno segue até se formar.
+    if (dto.cursoId !== undefined && dto.cursoId !== perfil?.curso.id) {
+      await this.garantirCursoAceitaMatricula(dto.cursoId);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -276,10 +282,40 @@ export class UsuariosService {
     atorId: string,
   ): Promise<{ usuario: UsuarioDetalhado; sessoesEncerradas: number }> {
     const atual = await this.buscar(id);
-    await this.garantirEmailLivre(dto.email, id);
+    const ehAluno = atual.papel === Papel.ALUNO;
+
+    if (dto.matricula !== undefined && !ehAluno) {
+      throw new CredencialIncompativel(
+        'Matrícula é o login do aluno: esta conta não é de aluno.',
+        { campo: 'matricula' },
+      );
+    }
+
+    if (dto.email === null && !ehAluno) {
+      throw new CredencialIncompativel(
+        'O e-mail é o login da gestão e não pode ser removido.',
+        { campo: 'email' },
+      );
+    }
+
+    if (typeof dto.email === 'string') {
+      await this.garantirEmailLivre(dto.email, id);
+    }
+
+    // A matrícula é única na escola inteira e para sempre (§1). A antiga fica
+    // livre: quem troca é a secretaria corrigindo digitação, e o número errado
+    // nunca foi de ninguém. O log guarda os dois.
+    if (dto.matricula !== undefined && dto.matricula !== atual.matricula) {
+      await this.garantirMatriculaLivre(dto.matricula);
+    }
+
+    const novas = {
+      ...(dto.email === undefined ? {} : { email: dto.email }),
+      ...(dto.matricula === undefined ? {} : { matricula: dto.matricula }),
+    };
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.usuario.update({ where: { id }, data: { email: dto.email } });
+      await tx.usuario.update({ where: { id }, data: novas });
 
       await this.auditoria.registrar(
         {
@@ -287,8 +323,11 @@ export class UsuariosService {
           entidade: 'Usuario',
           entidadeId: id,
           atorId,
-          antes: { email: atual.email },
-          depois: { email: dto.email },
+          antes: { email: atual.email, matricula: atual.matricula },
+          depois: {
+            email: novas.email === undefined ? atual.email : novas.email,
+            matricula: novas.matricula ?? atual.matricula,
+          },
         },
         tx,
       );
@@ -394,16 +433,41 @@ export class UsuariosService {
     }
   }
 
-  /** `PATCH /usuarios/:id/status`. Desativar derruba as sessões abertas. */
+  /**
+   * `PATCH /usuarios/:id/status`. Desativar derruba as sessões abertas.
+   *
+   * Ninguém desativa a própria conta: é o que impede o último Super Admin de
+   * trancar o sistema (decidido em 24/11/2026). Reativar um aluno repõe a
+   * agenda dele — os obrigatórios publicados enquanto ele estava fora.
+   */
   async atualizarStatus(
     id: string,
     dto: AtualizarStatusDto,
     atorId: string,
   ): Promise<UsuarioDetalhado> {
+    if (!dto.ativo && id === atorId) {
+      throw new OperacaoNaPropriaConta('Você não pode desativar a própria conta.');
+    }
+
     const atual = await this.buscar(id);
+    const matriculaMaisRecente = atual.perfisAluno[0];
+    const reativandoAluno =
+      dto.ativo && !atual.ativo && matriculaMaisRecente !== undefined;
 
     await this.prisma.$transaction(async (tx) => {
       await tx.usuario.update({ where: { id }, data: { ativo: dto.ativo } });
+
+      if (reativandoAluno) {
+        // Mesmo caminho da transferência de turma: o aluno ganha os
+        // obrigatórios vigentes da turma dele, e é avisado deles. Usa a
+        // matrícula mais recente, como o `PATCH /usuarios/:id`; só o que
+        // ainda está em exibição entra, então um ano antigo não traz nada.
+        await this.fanOut.ressincronizarAluno(
+          id,
+          matriculaMaisRecente.anoLetivo,
+          tx,
+        );
+      }
 
       await this.auditoria.registrar(
         {
@@ -434,6 +498,10 @@ export class UsuariosService {
    * daria a outra pessoa o login de quem saiu.
    */
   async excluir(id: string, atorId: string): Promise<void> {
+    if (id === atorId) {
+      throw new OperacaoNaPropriaConta('Você não pode excluir a própria conta.');
+    }
+
     const atual = await this.buscar(id);
 
     const agora = this.relogio.agora();
@@ -569,14 +637,26 @@ export class UsuariosService {
     }
   }
 
-  private async garantirCursoExiste(cursoId: string): Promise<void> {
+  /**
+   * O curso existe e ainda aceita matrícula nova. Desativado, recusa: é o que
+   * "desativar um curso" significa — parar de oferecê-lo (decidido em
+   * 24/11/2026). Quem já está nele segue normalmente.
+   */
+  private async garantirCursoAceitaMatricula(cursoId: string): Promise<void> {
     const curso = await this.prisma.curso.findUnique({
       where: { id: cursoId },
-      select: { id: true },
+      select: { id: true, sigla: true, ativo: true },
     });
 
     if (curso === null) {
       throw new CursoNaoEncontrado();
+    }
+
+    if (!curso.ativo) {
+      throw new CursoInativo(
+        `O curso ${curso.sigla} está desativado e não aceita matrícula nova.`,
+        { cursoId },
+      );
     }
   }
 

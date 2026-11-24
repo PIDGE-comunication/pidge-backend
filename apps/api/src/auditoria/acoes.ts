@@ -21,6 +21,9 @@ export const ACOES_DE_AUDITORIA = [
   'COMUNICADO_DESPUBLICADO',
   'COMUNICADO_ARQUIVADO',
   'COMUNICADO_EXCLUIDO',
+  // Só a edição de comunicado PUBLICADO, que mexe na agenda de alunos
+  // (decidido em 24/11/2026). Rascunho continua fora.
+  'COMUNICADO_EDITADO',
 
   // Relatórios (§5.9.1). É leitura, e não escrita, mas tira do sistema a
   // lista nominal com as justificativas: fica registrado quem levou os dados.

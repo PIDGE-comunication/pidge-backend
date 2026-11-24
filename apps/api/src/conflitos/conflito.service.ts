@@ -39,7 +39,7 @@ import { paginar, RespostaPaginada } from '../comum/paginacao/resposta-paginada'
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
-import { LINKS } from '../notificacoes/tipos';
+import { ALVOS } from '../notificacoes/tipos';
 
 /** Cliente do Prisma dentro ou fora de transação, como no fan-out. */
 type Cliente = Prisma.TransactionClient;
@@ -407,7 +407,7 @@ export class ConflitoService {
             tipo: 'CONFLITO_DETECTADO',
             titulo: 'Conflito de agenda',
             mensagem: `"${porCima.titulo}" foi publicado no mesmo horário de "${potencial.titulo}".`,
-            linkRelativo: LINKS.conflito(conflito.id),
+            ...ALVOS.conflito(conflito.id),
           },
           tx,
         );
@@ -427,9 +427,17 @@ export class ConflitoService {
    */
   async reavaliar(
     comunicadoId: string,
-    atorId: string,
+    /** Nulo quando quem muda é o sistema — o arquivamento automático. */
+    atorId: string | null,
     tx: Cliente = this.prisma,
+    /**
+     * `notificar: false` resolve sem avisar ninguém. É o caso do arquivamento
+     * automático por fim da exibição: o evento já passou e o aviso de
+     * "conflito resolvido" seria ruído (decidido em 24/11/2026).
+     */
+    opcoes: { notificar?: boolean } = {},
   ): Promise<{ resolvidos: number }> {
+    const notificar = opcoes.notificar ?? true;
     const emAberto = await tx.conflito.findMany({
       where: {
         status: { in: STATUS_EM_ABERTO },
@@ -460,16 +468,18 @@ export class ConflitoService {
             },
           });
 
-          await this.notificacoes.notificar(
-            [a.autor.id, b.autor.id],
-            {
-              tipo: 'CONFLITO_RESOLVIDO',
-              titulo: 'Conflito resolvido',
-              mensagem: `"${a.titulo}" e "${b.titulo}" não disputam mais o mesmo horário.`,
-              linkRelativo: LINKS.conflito(conflito.id),
-            },
-            tx,
-          );
+          if (notificar) {
+            await this.notificacoes.notificar(
+              [a.autor.id, b.autor.id],
+              {
+                tipo: 'CONFLITO_RESOLVIDO',
+                titulo: 'Conflito resolvido',
+                mensagem: `"${a.titulo}" e "${b.titulo}" não disputam mais o mesmo horário.`,
+                ...ALVOS.conflito(conflito.id),
+              },
+              tx,
+            );
+          }
 
           resolvidos += 1;
         }
@@ -672,7 +682,7 @@ export class ConflitoService {
       );
     }
 
-    await this.notificacoes.marcarLidasPorLink(usuario.id, LINKS.conflito(id));
+    await this.notificacoes.marcarLidasDaEntidade(usuario.id, 'Conflito', id);
   }
 
   // --- apoio -----------------------------------------------------------------

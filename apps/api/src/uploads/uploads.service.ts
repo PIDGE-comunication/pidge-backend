@@ -131,6 +131,9 @@ export class UploadsService {
         nomeArquivo: true,
         comunicado: {
           select: {
+            // Com o id, a política também abre o anexo de um comunicado que
+            // está na agenda do aluno, mesmo arquivado (§5.8.3).
+            id: true,
             autorId: true,
             status: true,
             inicioExibicao: true,

@@ -16,6 +16,12 @@ export interface EventoDoCalendario {
   fim: Date | null;
   titulo: string;
   local: string | null;
+  /**
+   * Evento cancelado (comunicado arquivado antes de acontecer, §5.8.3). Sai
+   * com `STATUS:CANCELLED` e `SEQUENCE:1`, que é como a RFC 5545 diz ao
+   * calendário do aluno para tirar o evento — sumir do feed nem sempre basta.
+   */
+  cancelado?: boolean;
 }
 
 /** `2026-09-14T16:00:00.000Z` → `20260914T160000Z`. */
@@ -85,6 +91,10 @@ export function montarCalendario(
 
     if (evento.local !== null) {
       linhas.push(`LOCATION:${escapar(evento.local)}`);
+    }
+
+    if (evento.cancelado === true) {
+      linhas.push('STATUS:CANCELLED', 'SEQUENCE:1');
     }
 
     linhas.push('END:VEVENT');

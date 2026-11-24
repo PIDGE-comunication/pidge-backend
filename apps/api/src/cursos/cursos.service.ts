@@ -16,11 +16,14 @@ const VIOLACAO_DE_UNICIDADE = 'P2002';
 export class CursosService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** `GET /cursos` — só os ativos, como diz a §5.3. */
-  async listarAtivos(): Promise<Curso[]> {
+  /**
+   * `GET /cursos` — só os ativos, como diz a §5.3, a menos que se peçam também
+   * os desativados (24/11/2026). O campo `ativo` vem em cada curso.
+   */
+  async listar(incluirInativos: boolean): Promise<Curso[]> {
     return this.prisma.curso.findMany({
-      where: { ativo: true },
-      orderBy: { nome: 'asc' },
+      where: incluirInativos ? {} : { ativo: true },
+      orderBy: [{ ativo: 'desc' }, { nome: 'asc' }],
     });
   }
 
