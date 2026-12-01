@@ -66,6 +66,7 @@ interface Mocks {
     entregarTokenDeRedefinicao: jest.Mock;
     entregarSenhaProvisoria: jest.Mock;
   };
+  auditoria: { registrar: jest.Mock };
 }
 
 function montar(): Mocks {

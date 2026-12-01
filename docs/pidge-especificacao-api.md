@@ -567,6 +567,7 @@ model RedefinicaoDeSenha {
 | `OPERACAO_NA_PROPRIA_CONTA` | 422 | Super Admin desativando ou excluindo a própria conta (§5.2.2) |
 | `CURSO_INATIVO` | 422 | Matrícula nova, transferência ou linha de importação para curso desativado (§5.2.2) |
 | `CREDENCIAL_INCOMPATIVEL` | 422 | Matrícula para conta que não é de aluno, ou conta de gestão sem e-mail (§5.2.2); `detalhes.campo` diz qual |
+| `MUITAS_TENTATIVAS` | 429 | Login ou "esqueci a senha" acima do limite (§5.1.1); `detalhes.tenteNovamenteEmSegundos` diz quanto esperar |
 
 As doze últimas linhas foram incorporadas em 17/08/2026: o CRUD das §5.2 e §5.3
 não tinha como responder "curso com alunos vinculados", "e-mail já cadastrado"
@@ -605,6 +606,25 @@ Legenda de acesso: **SA** = Super Admin · **AD** = Admin · **GR** = Grêmio ·
 | POST | `/auth/trocar-senha` | autenticado | `{ senhaAtual, novaSenha }`. Zera `precisaTrocarSenha`. |
 | POST | `/auth/senha/esqueci` | público | `{ identificador }`, o mesmo do login. Sempre responde 202 (não vaza existência de conta). Cai na fila do Super Admin: não há envio de e-mail. |
 | POST | `/auth/senha/redefinir` | público | `{ token, novaSenha }` |
+
+#### 5.1.1 Limite de tentativas
+
+Decidido em 24/11/2026. Vale em `POST /auth/login` e `POST /auth/senha/esqueci`,
+por minuto e em contadores separados: 5 por IP + identificador e 100 por IP.
+O teto por IP é folgado porque a escola inteira sai pela mesma conexão. A conta
+nunca é bloqueada. Os dois números se ajustam pelo `.env`.
+
+#### 5.1.2 Primeiro Super Admin
+
+Decidido em 01/12/2026. Numa instalação nova ele nasce por um comando no
+servidor (`pnpm super-admin:criar`), com senha provisória exibida uma vez e troca
+obrigatória. O comando recusa se já existir um Super Admin, mesmo desativado.
+Grava `USUARIO_CRIADO` com `atorId` nulo.
+
+#### 5.1.3 `GET /saude`
+
+Pública, para healthcheck e monitoramento: `200 { "status": "OK", "banco": true }`
+ou `503 { "status": "INDISPONIVEL", "banco": false }`.
 
 ### 5.2 Usuários — `/usuarios` (SA)
 
@@ -1197,7 +1217,7 @@ estas:
 
 | Entidade | Ações |
 |---|---|
-| `Usuario` | `USUARIO_CRIADO`, `USUARIO_ATUALIZADO`, `USUARIO_CREDENCIAIS_ALTERADAS`, `USUARIO_SENHA_RESETADA`, `USUARIO_STATUS_ALTERADO`, `USUARIO_EXCLUIDO` |
+| `Usuario` | `LOGIN_FALHOU`, `USUARIO_CRIADO`, `USUARIO_ATUALIZADO`, `USUARIO_CREDENCIAIS_ALTERADAS`, `USUARIO_SENHA_RESETADA`, `USUARIO_STATUS_ALTERADO`, `USUARIO_EXCLUIDO` |
 | `ImportacaoDeUsuarios` | `USUARIOS_IMPORTADOS` — um log por importação, com os totais |
 | `Comunicado` | `COMUNICADO_PUBLICADO`, `COMUNICADO_EDITADO`, `COMUNICADO_DESPUBLICADO`, `COMUNICADO_ARQUIVADO`, `COMUNICADO_EXCLUIDO`, `PARTICIPANTES_EXPORTADOS` |
 | `ItemAgenda` | `DISPENSA_REGISTRADA`, `DISPENSA_CANCELADA` |
@@ -1205,7 +1225,11 @@ estas:
 | `SolicitacaoAutorizacao` | `AUTORIZACAO_SOLICITADA`, `AUTORIZACAO_CANCELADA`, `AUTORIZACAO_APROVADA`, `AUTORIZACAO_RECUSADA` |
 
 **Ficam de fora, de propósito:** criar comunicado, editar rascunho, marcar e
-desmarcar agenda, leitura, uploads, cursos, anos letivos e login.
+desmarcar agenda, leitura, uploads, cursos, anos letivos e login bem-sucedido.
+
+**`LOGIN_FALHOU`** (24/11/2026) é só a falha contra conta que existe, com
+`atorId` nulo e `motivo` (`SENHA_INCORRETA` ou `CONTA_DESATIVADA`). Nunca a
+senha tentada.
 
 **`COMUNICADO_EDITADO` é só a edição de comunicado `PUBLICADO`** (24/11/2026):
 mexe na agenda de alunos, então fica rastro de quem mudou o quê. O payload
@@ -1455,6 +1479,7 @@ src/
 ├─ auditoria/       # interceptor + consulta
 ├─ dashboard/
 ├─ relatorios/      # participantes, exportação e métricas (§5.9)
+├─ saude/           # GET /saude (§5.1.3)
 ├─ manutencao/      # rotina de hora em hora: fim da exibição, limpeza, retenção (§6.5)
 └─ comum/           # filtros de exceção, pipes, paginação, prisma.service
 ```

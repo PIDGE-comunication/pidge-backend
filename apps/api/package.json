@@ -12,7 +12,8 @@
     "start": "node dist/main.js",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json",
-    "uploads:conferir": "ts-node scripts/conferir-uploads.ts"
+    "uploads:conferir": "ts-node scripts/conferir-uploads.ts",
+    "super-admin:criar": "ts-node scripts/criar-super-admin.ts"
   },
   "jest": {
     "moduleFileExtensions": [

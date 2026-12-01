@@ -250,9 +250,9 @@ A especificação não define política. O valor está isolado em
 
 ---
 
-## 6. Cobertura e2e de `TROCA_DE_SENHA_OBRIGATORIA` — **em aberto e já acionável**
+## 6. Cobertura e2e de `TROCA_DE_SENHA_OBRIGATORIA` — **resolvido**
 
-**Status:** coberto só em teste unitário. **Dívida vencida.**
+**Status:** feito na tarefa 12, em `test/producao.e2e-spec.ts`. Abaixo, o histórico.
 
 Por decisão de projeto, `/auth/eu`, `/auth/logout` e `/auth/trocar-senha` são
 liberadas para quem está com senha provisória. Enquanto só existiam rotas de
@@ -486,6 +486,11 @@ Um anexo são duas coisas em dois lugares: uma **linha na tabela `anexo`**, que
 diz que o arquivo existe, e o **arquivo em si**, na pasta de `UPLOADS_DIR`. O
 banco guarda só o registro. Se o servidor quebrar e o backup tiver sido só do
 banco, os comunicados voltam com a lista de anexos — e nenhum abre.
+
+> **Atualização de 01/12/2026 (tarefa 12):** volume, script único de backup,
+> retenção local e restauração estão prontos e ensaiados. Faltam no servidor: o
+> cron, a cópia fora da máquina e o teste em outra máquina. Ver
+> `docs/implantacao.md`.
 
 ### O que já está pronto no código
 
@@ -757,3 +762,16 @@ estão nas §5.2.2, §5.8.3, §5.10.1, §5.11.1 e §6.5 da especificação.
    recém-semeada a rotina os arquiva em uma hora, e o mural do aluno fica
    vazio. Para o front, o seed deveria gerar datas relativas a hoje — entra
    na tarefa 13.
+
+---
+
+## 19. Tarefa 12 (produção): o que ficou
+
+1. **`LOGIN_FALHOU` grava no banco só quando a conta existe**, o que acrescenta
+   um pouco de tempo de resposta e, em tese, denuncia a existência da conta. O
+   hash descartável do login existe para evitar isso. É ruído perto do custo do
+   argon2, e o limite de tentativas dificulta medir; fica registrado.
+2. **O limite de tentativas vive em memória**: zera quando a API reinicia e supõe
+   uma instância.
+3. **Os pacotes de backup não são cifrados** e contêm dados pessoais de alunos.
+4. **`GET /saude` não tem limite de requisições** e faz um `SELECT 1` a cada uma.

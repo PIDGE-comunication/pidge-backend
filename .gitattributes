@@ -1,0 +1,4 @@
+# Rodam dentro de contêiner Linux: CRLF quebraria, mesmo com autocrlf no Windows.
+*.sh text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf

@@ -13,7 +13,8 @@
     "build": "pnpm --filter @pidge/api build",
     "test": "pnpm --filter @pidge/api test",
     "test:e2e": "pnpm --filter @pidge/api test:e2e",
-    "uploads:conferir": "pnpm --filter @pidge/api uploads:conferir"
+    "uploads:conferir": "pnpm --filter @pidge/api uploads:conferir",
+    "super-admin:criar": "pnpm --filter @pidge/api super-admin:criar"
   },
   "prisma": {
     "schema": "apps/api/prisma/schema.prisma",
