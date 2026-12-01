@@ -24,18 +24,18 @@ export const STATUS_DE_PARTICIPANTE = [
 
 export type StatusDeParticipante = (typeof STATUS_DE_PARTICIPANTE)[number];
 
-export interface TurmaDoParticipante {
+export class TurmaDoParticipante {
   /** `DS1M`, `ADM2T`. */
-  codigo: string;
-  cursoId: string;
-  curso: { id: string; nome: string; sigla: string };
-  serie: Serie;
-  turno: Turno;
+  codigo!: string;
+  cursoId!: string;
+  curso!: { id: string; nome: string; sigla: string };
+  serie!: Serie;
+  turno!: Turno;
 }
 
 /** Item de `GET /comunicados/:id/participantes` (§5.9). */
-export interface Participante {
-  aluno: {
+export class Participante {
+  aluno!: {
     id: string;
     nome: string;
     matricula: string | null;
@@ -43,44 +43,44 @@ export interface Participante {
     ativo: boolean;
   };
   /** Matrícula do aluno no ano letivo do comunicado. */
-  turma: TurmaDoParticipante | null;
-  status: StatusDeParticipante | null;
+  turma!: TurmaDoParticipante | null;
+  status!: StatusDeParticipante | null;
   /** Só quando `status = DISPENSADO`. Dado sensível: só autor e SA leem. */
-  justificativa: string | null;
-  dispensadoEm: Date | null;
-  marcadoEm: Date | null;
-  lidoEm: Date | null;
+  justificativa!: string | null;
+  dispensadoEm!: Date | null;
+  marcadoEm!: Date | null;
+  lidoEm!: Date | null;
   /**
    * `false` para quem deixou registro (leitura, marcação ou dispensa) e saiu do
    * público depois — transferido, desativado ou excluído. Não entra nas
    * métricas (§5.9.1).
    */
-  noPublicoAtual: boolean;
+  noPublicoAtual!: boolean;
 }
 
 /** Os números de engajamento, do comunicado inteiro ou de uma turma. */
-export interface ContagemDeEngajamento {
+export class ContagemDeEngajamento {
   /** Alunos do público atual. */
-  alcance: number;
-  confirmados: number;
-  dispensados: number;
+  alcance!: number;
+  confirmados!: number;
+  dispensados!: number;
   /** Só faz sentido em `OPCIONAL`; nos outros níveis é zero. */
-  naoMarcados: number;
-  lidos: number;
+  naoMarcados!: number;
+  lidos!: number;
   /** `lidos / alcance`, de 0 a 1, com quatro casas. Zero se não há alcance. */
-  taxaLeitura: number;
+  taxaLeitura!: number;
 }
 
-export interface QuebraPorTurma extends ContagemDeEngajamento {
-  turma: TurmaDoParticipante;
+export class QuebraPorTurma extends ContagemDeEngajamento {
+  turma!: TurmaDoParticipante;
 }
 
 /** `GET /comunicados/:id/metricas` (§5.9). */
-export interface MetricasDoComunicado extends ContagemDeEngajamento {
-  comunicadoId: string;
-  nivel: NivelObrig;
-  status: StatusComunicado;
-  quebraPorTurma: QuebraPorTurma[];
+export class MetricasDoComunicado extends ContagemDeEngajamento {
+  comunicadoId!: string;
+  nivel!: NivelObrig;
+  status!: StatusComunicado;
+  quebraPorTurma!: QuebraPorTurma[];
 }
 
 /** O arquivo de `GET /comunicados/:id/participantes/exportar`. */

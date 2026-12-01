@@ -4,6 +4,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 
+import { erroDeValidacao } from './comum/validacao/erros-de-validacao';
+
 /**
  * Tudo que se aplica à aplicação depois de criada. `main.ts` e os e2e usam esta
  * mesma função, para o teste exercitar a configuração que vai para produção.
@@ -29,6 +31,7 @@ export function configurarAplicacao(app: NestExpressApplication): void {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: erroDeValidacao,
     }),
   );
 

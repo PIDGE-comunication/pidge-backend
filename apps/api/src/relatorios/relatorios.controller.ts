@@ -14,10 +14,11 @@ import {
   ListarParticipantesDto,
 } from './dto/participantes.dto';
 import { RelatoriosService } from './relatorios.service';
-import type { MetricasDoComunicado, Participante } from './tipos';
+import { MetricasDoComunicado, Participante } from './tipos';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+import { RespondeArquivo, RespondePaginado } from '../comum/openapi/respostas';
 
 /**
  * Relatórios de engajamento de um comunicado (§5.9).
@@ -32,6 +33,7 @@ export class RelatoriosController {
   constructor(private readonly relatorios: RelatoriosService) {}
 
   /** Autor e Super Admin; o service aplica a posse. */
+  @RespondePaginado(Participante)
   @Get('participantes')
   async participantes(
     @Param('id', ParseUUIDPipe) id: string,
@@ -42,6 +44,7 @@ export class RelatoriosController {
   }
 
   /** Autor e Super Admin. Cada download vai para o log de auditoria. */
+  @RespondeArquivo('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv')
   @Get('participantes/exportar')
   // Lista nominal com justificativas: nenhum proxy ou navegador guarda cópia.
   @Header('Cache-Control', 'private, no-store')

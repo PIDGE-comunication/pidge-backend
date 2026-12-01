@@ -15,6 +15,9 @@ import {
 
 import { SegmentoDto } from './segmento.dto';
 
+/** Markdown. Decidido em 01/12/2026: texto maior vai como PDF anexo. */
+export const TAMANHO_MAXIMO_DO_CORPO = 10_000;
+
 const aparar = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
@@ -28,6 +31,7 @@ export class CriarComunicadoDto {
 
   @IsString()
   @IsNotEmpty({ message: 'O corpo é obrigatório.' })
+  @MaxLength(TAMANHO_MAXIMO_DO_CORPO)
   corpo!: string;
 
   @IsEnum(NivelObrig, { message: 'Nível de obrigatoriedade inválido.' })
@@ -87,6 +91,7 @@ export class AtualizarComunicadoDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  @MaxLength(TAMANHO_MAXIMO_DO_CORPO)
   corpo?: string;
 
   @IsOptional()

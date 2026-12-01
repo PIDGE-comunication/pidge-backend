@@ -17,7 +17,7 @@ import {
   ListarAutorizacoesDto,
   RecusarAutorizacaoDto,
 } from './dto/autorizacao.dto';
-import type {
+import {
   ContagemDeAutorizacoes,
   SolicitacaoDaResposta,
   SolicitacaoDetalhada,
@@ -25,6 +25,7 @@ import type {
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+import { RespondePaginado } from '../comum/openapi/respostas';
 
 /** A fila de revisão do Super Admin (§5.6). */
 @Papeis(Papel.SUPER_ADMIN)
@@ -32,6 +33,7 @@ import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 export class AutorizacoesController {
   constructor(private readonly autorizacoes: AutorizacoesService) {}
 
+  @RespondePaginado(SolicitacaoDaResposta)
   @Get()
   async listar(
     @Query() filtros: ListarAutorizacoesDto,

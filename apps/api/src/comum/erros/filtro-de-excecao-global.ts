@@ -47,7 +47,7 @@ export class FiltroDeExcecaoGlobal implements ExceptionFilter {
   }
 
   private montarCorpo(excecao: unknown, caminho: string): RespostaDeErro {
-    const timestamp = this.relogio.emIso();
+    const timestamp = this.relogio.agora().toISOString();
 
     if (excecao instanceof ErroDeDominio) {
       return {
@@ -67,7 +67,7 @@ export class FiltroDeExcecaoGlobal implements ExceptionFilter {
       return {
         statusCode,
         codigo: this.nomeDoStatus(statusCode),
-        mensagem: this.mensagemDe(conteudo, excecao.message),
+        mensagem: this.mensagemDe(conteudo, excecao.message, statusCode),
         detalhes: this.detalhesDe(conteudo),
         timestamp,
         caminho,
@@ -93,7 +93,11 @@ export class FiltroDeExcecaoGlobal implements ExceptionFilter {
    * O ValidationPipe devolve `message` como array. Nesse caso a mensagem vira a
    * primeira violação e a lista inteira vai para `detalhes.mensagens`.
    */
-  private mensagemDe(conteudo: unknown, padrao: string): string {
+  private mensagemDe(
+    conteudo: unknown,
+    padrao: string,
+    statusCode: number,
+  ): string {
     if (typeof conteudo === 'string') {
       return conteudo;
     }
@@ -101,7 +105,7 @@ export class FiltroDeExcecaoGlobal implements ExceptionFilter {
     const mensagem = this.campo(conteudo, 'message');
 
     if (typeof mensagem === 'string') {
-      return mensagem;
+      return this.emPortugues(mensagem, statusCode);
     }
 
     if (Array.isArray(mensagem) && typeof mensagem[0] === 'string') {
@@ -111,11 +115,30 @@ export class FiltroDeExcecaoGlobal implements ExceptionFilter {
     return padrao;
   }
 
+  /** As mensagens que o próprio Nest e o Express produzem, em inglês. */
+  private emPortugues(mensagem: string, statusCode: number): string {
+    if (/^Validation failed \(/.test(mensagem)) {
+      return 'Parâmetro da rota inválido.';
+    }
+    if (/^Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /.test(mensagem)) {
+      return 'Rota não encontrada.';
+    }
+    if (statusCode === 413) {
+      return 'O arquivo ou o conteúdo enviado é grande demais.';
+    }
+    if (statusCode === 400 && /JSON/.test(mensagem)) {
+      return 'O corpo da requisição não é um JSON válido.';
+    }
+    return mensagem;
+  }
+
   private detalhesDe(conteudo: unknown): DetalhesDoErro | null {
     const mensagem = this.campo(conteudo, 'message');
 
     if (Array.isArray(mensagem)) {
-      return { mensagens: mensagem };
+      // `campos` vem do ValidationPipe (ver comum/validacao).
+      const campos = this.campo(conteudo, 'campos');
+      return { mensagens: mensagem, ...(campos === undefined ? {} : { campos }) };
     }
 
     return null;

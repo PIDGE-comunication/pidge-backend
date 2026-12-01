@@ -1,8 +1,10 @@
 import {
+  applyDecorators,
   createParamDecorator,
   ExecutionContext,
   SetMetadata,
 } from '@nestjs/common';
+import { ApiSecurity } from '@nestjs/swagger';
 import { Papel } from '@prisma/client';
 
 import { UsuarioAutenticado } from './tipos';
@@ -14,7 +16,8 @@ export const CHAVE_SENHA_PENDENTE = 'pidge:permite-senha-pendente';
 
 /** Dispensa o JwtAuthGuard. Só para login, refresh e os fluxos de senha. */
 export const Publico = (): MethodDecorator & ClassDecorator =>
-  SetMetadata(CHAVE_PUBLICO, true);
+  // `{}` no OpenAPI quer dizer "sem autenticação".
+  applyDecorators(SetMetadata(CHAVE_PUBLICO, true), ApiSecurity({}));
 
 /** Restringe a rota aos papéis informados (seção 7 da especificação). */
 export const Papeis = (...papeis: Papel[]): MethodDecorator & ClassDecorator =>

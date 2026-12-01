@@ -516,7 +516,9 @@ model RedefinicaoDeSenha {
 - **Guards em cascata:** `JwtAuthGuard` → `RolesGuard` (decorator `@Papeis(...)`) → `PolicyGuard` (checagem de posse/escopo por recurso).
 - **Paginação:** `?page=1&limite=20` → resposta `{ dados: [], meta: { page, limite, total, totalPaginas } }`. Limite máximo: 100.
 - **Ordenação:** `?ordenarPor=criadoEm&ordem=desc`
-- **Datas:** ISO 8601 com timezone (`2026-09-14T13:00:00-03:00`). Persistir em UTC, converter para `America/Sao_Paulo` na borda.
+- **Datas:** a API responde sempre em UTC (`2026-09-14T16:00:00.000Z`, decidido em 24/11/2026) e aceita ISO 8601 com qualquer fuso explícito. Quem mostra a data converte para `America/Sao_Paulo`.
+- **Contrato:** `docs/openapi.json`, gerado do código por `pnpm openapi:gerar`.
+- **Erro de validação (400):** `detalhes.campos` traz as mensagens por campo, em português, com caminho nos aninhados (`segmentos.0.serie`); `detalhes.mensagens` é a lista corrida.
 - **Validação:** `class-validator` + `ValidationPipe` global com `whitelist: true, forbidNonWhitelisted: true, transform: true`.
 - **Erros:** filtro de exceção global no formato abaixo.
 
@@ -526,7 +528,7 @@ model RedefinicaoDeSenha {
   "codigo": "CONFLITO_DE_AGENDA",
   "mensagem": "Existem 2 comunicados conflitantes para o mesmo público.",
   "detalhes": { "conflitos": ["uuid-a", "uuid-b"] },
-  "timestamp": "2026-08-16T10:00:00-03:00",
+  "timestamp": "2026-08-16T13:00:00.000Z",
   "caminho": "/api/v1/comunicados/uuid/publicar"
 }
 ```
@@ -730,7 +732,7 @@ Decidido em 24/11/2026, com o dono do projeto.
 ```jsonc
 {
   "titulo": "Simulado ENEM",
-  "corpo": "<markdown>",
+  "corpo": "<markdown>",               // até 10.000 caracteres (01/12/2026)
   "nivel": "OBRIGATORIO",              // INFORMATIVO | OPCIONAL | OBRIGATORIO
   "inicioExibicao": "2026-09-01T08:00:00-03:00",
   "fimExibicao":    "2026-09-14T23:59:00-03:00",
@@ -1455,7 +1457,8 @@ app/
    └─ auditoria/page.tsx
 ```
 
-- Proteção de rota em `middleware.ts` lendo o cookie de sessão + `layout.tsx` de cada grupo validando o papel com `/auth/eu`.
+- Proteção de rota no `layout.tsx`, validando o papel com `/auth/eu` (decidido em 01/12/2026). Sem `middleware.ts`: o cookie de refresh só é enviado para `/api/v1/auth`, e o middleware nunca o veria. A barreira real é a API.
+- **Renovar a sessão é uma coisa por vez, inclusive entre abas:** refresh token reusado revoga todas as sessões do usuário.
 - `(gestao)` e `(admin)` compartilham componentes de composição de comunicado; extrair para `components/comunicado/`.
 - O grêmio usa `(gestao)` com o botão de ação trocado: **"Solicitar autorização"** em vez de **"Publicar"**, e um badge de status na listagem.
 

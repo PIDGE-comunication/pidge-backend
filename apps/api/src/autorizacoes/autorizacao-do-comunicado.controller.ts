@@ -10,7 +10,7 @@ import {
 import { Papel } from '@prisma/client';
 
 import { AutorizacoesService } from './autorizacoes.service';
-import type { SolicitacaoDaResposta } from './tipos';
+import { SolicitacaoDaResposta } from './tipos';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 

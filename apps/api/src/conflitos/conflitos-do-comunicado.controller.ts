@@ -12,7 +12,7 @@ import { Papel } from '@prisma/client';
 
 import { ConflitoService } from './conflito.service';
 import { VerificarConflitosDto } from './dto/conflito.dto';
-import type { ConflitoDaResposta, ResultadoDaVerificacao } from './tipos';
+import { ConflitoDaResposta, ResultadoDaVerificacao } from './tipos';
 import { Papeis } from '../auth/decorators';
 
 /**

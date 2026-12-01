@@ -7,7 +7,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { AnoLetivo, Papel } from '@prisma/client';
+import { Papel } from '@prisma/client';
 
 import { AnosLetivosService } from './anos-letivos.service';
 import {
@@ -15,6 +15,7 @@ import {
   CriarAnoLetivoDto,
 } from './dto/ano-letivo.dto';
 import { Papeis } from '../auth/decorators';
+import { AnoLetivoDaResposta } from './tipos';
 
 @Controller('anos-letivos')
 export class AnosLetivosController {
@@ -22,19 +23,19 @@ export class AnosLetivosController {
 
   /** Leitura aberta a qualquer autenticado: o front precisa rotular as telas. */
   @Get()
-  async listar(): Promise<AnoLetivo[]> {
+  async listar(): Promise<AnoLetivoDaResposta[]> {
     return this.anos.listar();
   }
 
   // Declarada antes de `:ano` para o Nest não ler "corrente" como número.
   @Get('corrente')
-  async corrente(): Promise<AnoLetivo> {
+  async corrente(): Promise<AnoLetivoDaResposta> {
     return this.anos.corrente();
   }
 
   @Papeis(Papel.SUPER_ADMIN)
   @Post()
-  async criar(@Body() dto: CriarAnoLetivoDto): Promise<AnoLetivo> {
+  async criar(@Body() dto: CriarAnoLetivoDto): Promise<AnoLetivoDaResposta> {
     return this.anos.criar(dto);
   }
 
@@ -43,7 +44,7 @@ export class AnosLetivosController {
   async atualizar(
     @Param('ano', ParseIntPipe) ano: number,
     @Body() dto: AtualizarAnoLetivoDto,
-  ): Promise<AnoLetivo> {
+  ): Promise<AnoLetivoDaResposta> {
     return this.anos.atualizar(ano, dto);
   }
 
@@ -52,7 +53,7 @@ export class AnosLetivosController {
   @Post(':ano/tornar-corrente')
   async tornarCorrente(
     @Param('ano', ParseIntPipe) ano: number,
-  ): Promise<AnoLetivo> {
+  ): Promise<AnoLetivoDaResposta> {
     return this.anos.tornarCorrente(ano);
   }
 }

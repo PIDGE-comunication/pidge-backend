@@ -3,9 +3,10 @@ import { Papel } from '@prisma/client';
 
 import { AgendaService } from './agenda.service';
 import { ListarAgendaDto } from './dto/listar-agenda.dto';
-import type { ItemDaAgenda } from './tipos';
+import { ItemDaAgenda } from './tipos';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
+import { RespondeArquivo } from '../comum/openapi/respostas';
 
 /** Leitura da agenda do aluno (§5.8). */
 @Papeis(Papel.ALUNO)
@@ -28,6 +29,7 @@ export class AgendaController {
     return this.agenda.proximos(usuario);
   }
 
+  @RespondeArquivo('text/calendar')
   @Get('exportar.ics')
   @Header('Content-Type', 'text/calendar; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="agenda.ics"')

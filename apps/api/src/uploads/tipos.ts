@@ -1,8 +1,8 @@
 /** Resposta de `POST /uploads` (§5.5). */
-export interface UploadCriado {
-  id: string;
-  url: string;
-  mimeType: string;
+export class UploadCriado {
+  id!: string;
+  url!: string;
+  mimeType!: string;
 }
 
 /** O que `GET /uploads/:id/arquivo` precisa para responder. */

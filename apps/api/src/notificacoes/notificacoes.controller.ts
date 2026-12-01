@@ -12,10 +12,12 @@ import {
 
 import { ListarNotificacoesDto } from './dto/listar-notificacoes.dto';
 import { NotificacoesService } from './notificacoes.service';
-import type { ContagemDeNotificacoes, NotificacaoDaResposta } from './tipos';
+import { ContagemDeNotificacoes, NotificacaoDaResposta } from './tipos';
 import { UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+import { NotificacoesMarcadas } from './tipos';
+import { RespondePaginado } from '../comum/openapi/respostas';
 
 /**
  * Notificações do usuário logado (§5.10). Sem `@Papeis`: qualquer papel tem as
@@ -25,6 +27,7 @@ import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 export class NotificacoesController {
   constructor(private readonly notificacoes: NotificacoesService) {}
 
+  @RespondePaginado(NotificacaoDaResposta)
   @Get()
   async listar(
     @Query() filtros: ListarNotificacoesDto,
@@ -45,7 +48,7 @@ export class NotificacoesController {
   @HttpCode(HttpStatus.OK)
   async marcarTodasLidas(
     @UsuarioAtual() usuario: UsuarioAutenticado,
-  ): Promise<{ marcadas: number }> {
+  ): Promise<NotificacoesMarcadas> {
     return this.notificacoes.marcarTodasLidas(usuario);
   }
 
