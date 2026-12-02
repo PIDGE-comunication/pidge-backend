@@ -3,26 +3,13 @@ import { Papel, Prisma, Serie, Turno } from '@prisma/client';
 
 import { AnosLetivosService } from '../anos-letivos/anos-letivos.service';
 import { PrismaService } from '../comum/prisma/prisma.service';
+import type { AlcanceDaSegmentacao, QuebraPorCurso } from './tipos';
 
 /** Tripla da §2.2. `null` em qualquer dimensão significa "todos". */
 export interface Segmento {
   cursoId: string | null;
   serie: Serie | null;
   turno: Turno | null;
-}
-
-export interface QuebraPorCurso {
-  cursoId: string;
-  nome: string;
-  sigla: string;
-  totalAlunos: number;
-}
-
-/** Resposta de `POST /segmentos/previa` (§5.3). */
-export interface AlcanceDaSegmentacao {
-  totalAlunos: number;
-  quebraPorCurso: QuebraPorCurso[];
-  anoLetivo: number;
 }
 
 @Injectable()

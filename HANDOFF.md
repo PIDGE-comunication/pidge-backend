@@ -3,9 +3,9 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-12-01 · tarefas 1 a 12 feitas (a 12 na branch
-`tarefa-12-producao`) · a §11 da especificação acabou · próximo passo:
-**tarefa 13, contrato** — ver seção 3
+**Última atualização:** 2026-12-01 · tarefas 1 a 13 feitas (a 13 na branch
+`tarefa-13-contrato`, sobre a `tarefa-12-producao`) · o backend está completo ·
+próximo passo: **frontend**, no repositório `pidge-frontend`
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -56,8 +56,8 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 581 unitários
-pnpm test:e2e                 # 431 e2e, exigem Postgres no ar
+pnpm test                     # 586 unitários
+pnpm test:e2e                 # 438 e2e, exigem Postgres no ar
 ```
 
 Os três passaram em 2026-12-01, nestes números exatos, com Node 24.23.0. Se você clonou e algum
@@ -125,7 +125,7 @@ São três blocos, cada um numa branch e num PR, nesta ordem:
       helmet, `GET /saude`, `trust proxy`, validação do `.env`, Dockerfile,
       compose de produção com Caddy (HTTPS) e o backup conjunto de banco e
       uploads, para uma VPS Linux.
-- [ ] **13. Contrato** (`tarefa-13-contrato`) — OpenAPI gerado do código
+- [x] **13. Contrato** (`tarefa-13-contrato`) — OpenAPI gerado do código
       (`@nestjs/swagger`), datas sempre em UTC `Z`, erros de validação por
       campo e em português, `corpo` em Markdown com limite, e os docs do
       front (`pidge-frontend/docs`) refeitos a partir do código.
@@ -490,7 +490,17 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 13: contrato** (seção 3).
+**Frontend**, em `pidge-frontend`, a partir de `docs/openapi.json`.
+
+### O que a tarefa 13 deixou pronto
+
+- **`pnpm openapi:gerar` depois de mudar rota, DTO ou resposta.** Falha se uma
+  rota ficar sem formato. Resposta é `class` em `tipos.ts`, não `interface`, e
+  o controller a importa sem `import type`; lista paginada usa
+  `@RespondePaginado(X)` e download, `@RespondeArquivo(...)`.
+- **Validador novo sem tradução quebra o teste** de `comum/validacao`.
+- **O seed anda com o calendário**: os comunicados nascem em torno de hoje. Ele
+  continua sem fan-out, então a agenda do aluno nasce vazia.
 
 ### O que a tarefa 12 deixou pronto
 

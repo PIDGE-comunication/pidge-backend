@@ -14,6 +14,7 @@
     "test": "pnpm --filter @pidge/api test",
     "test:e2e": "pnpm --filter @pidge/api test:e2e",
     "uploads:conferir": "pnpm --filter @pidge/api uploads:conferir",
+    "openapi:gerar": "pnpm --filter @pidge/api openapi:gerar",
     "super-admin:criar": "pnpm --filter @pidge/api super-admin:criar"
   },
   "prisma": {

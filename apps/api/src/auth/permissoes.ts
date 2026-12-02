@@ -8,21 +8,21 @@ export type EscopoDeLeitura = 'todos' | 'proprios' | 'nenhum';
  * É o que `GET /auth/eu` devolve como "permissões efetivas", para o front
  * decidir o que renderizar sem precisar reimplementar a tabela.
  */
-export interface PermissoesEfetivas {
-  gerenciarContas: boolean;
-  importarAlunos: boolean;
-  gerenciarCursos: boolean;
-  criarComunicado: boolean;
-  publicarDireto: boolean;
-  solicitarAutorizacao: boolean;
-  aprovarAutorizacao: boolean;
-  verComunicados: EscopoDeLeitura;
-  editarComunicadoDeTerceiro: boolean;
-  verParticipantes: EscopoDeLeitura;
-  autorizarConvivencia: boolean;
-  marcarAgenda: boolean;
-  dispensarObrigatorio: boolean;
-  verAuditoria: boolean;
+export class PermissoesEfetivas {
+  gerenciarContas!: boolean;
+  importarAlunos!: boolean;
+  gerenciarCursos!: boolean;
+  criarComunicado!: boolean;
+  publicarDireto!: boolean;
+  solicitarAutorizacao!: boolean;
+  aprovarAutorizacao!: boolean;
+  verComunicados!: EscopoDeLeitura;
+  editarComunicadoDeTerceiro!: boolean;
+  verParticipantes!: EscopoDeLeitura;
+  autorizarConvivencia!: boolean;
+  marcarAgenda!: boolean;
+  dispensarObrigatorio!: boolean;
+  verAuditoria!: boolean;
 }
 
 const PERMISSOES: Record<Papel, PermissoesEfetivas> = {

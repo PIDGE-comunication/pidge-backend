@@ -25,37 +25,37 @@ export interface UsuarioAutenticado {
 }
 
 /** Enturmação do ano corrente, presente apenas quando o usuário é ALUNO. */
-export interface PerfilDoAluno {
-  anoLetivo: number;
-  serie: Serie;
-  turno: Turno;
-  curso: { id: string; nome: string; sigla: string };
+export class PerfilDoAluno {
+  anoLetivo!: number;
+  serie!: Serie;
+  turno!: Turno;
+  curso!: { id: string; nome: string; sigla: string };
 }
 
-export interface UsuarioDaResposta {
-  id: string;
-  nome: string;
-  email: string | null;
-  matricula: string | null;
-  papel: Papel;
-  precisaTrocarSenha: boolean;
-  perfilAluno: PerfilDoAluno | null;
+export class UsuarioDaResposta {
+  id!: string;
+  nome!: string;
+  email!: string | null;
+  matricula!: string | null;
+  papel!: Papel;
+  precisaTrocarSenha!: boolean;
+  perfilAluno!: PerfilDoAluno | null;
 }
 
 /** Resposta de `POST /auth/login`. */
-export interface RespostaDeLogin {
-  accessToken: string;
-  usuario: UsuarioDaResposta;
+export class RespostaDeLogin {
+  accessToken!: string;
+  usuario!: UsuarioDaResposta;
   trocaSenhaObrigatoria?: true;
 }
 
 /** Resposta de `POST /auth/refresh`. */
-export interface RespostaDeRefresh {
-  accessToken: string;
+export class RespostaDeRefresh {
+  accessToken!: string;
 }
 
 /** Resposta de `GET /auth/eu`. */
-export interface RespostaDeEu {
-  usuario: UsuarioDaResposta;
-  permissoes: PermissoesEfetivas;
+export class RespostaDeEu {
+  usuario!: UsuarioDaResposta;
+  permissoes!: PermissoesEfetivas;
 }

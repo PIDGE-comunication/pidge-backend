@@ -127,8 +127,9 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
       where: { alunoId_comunicadoId: { alunoId, comunicadoId } },
     });
 
-  const notificacoesDe = (usuarioId: string, tipo: string) =>
-    amb.prisma.notificacao.findMany({ where: { usuarioId, tipo } });
+  /** Com `entidadeId`, ignora os avisos dos obrigatórios vigentes do seed. */
+  const notificacoesDe = (usuarioId: string, tipo: string, entidadeId?: string) =>
+    amb.prisma.notificacao.findMany({ where: { usuarioId, tipo, entidadeId } });
 
   describe('fan-out nunca apaga o que o aluno fez (§5.8.3)', () => {
     it('transferência: o vigente dispensado sai da agenda mas guarda a justificativa', async () => {
@@ -209,7 +210,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
         .expect(200);
 
       expect(await item(aluno.id, id)).toMatchObject({ automatico: true });
-      expect(await notificacoesDe(aluno.id, 'COMUNICADO_OBRIGATORIO')).toEqual([
+      expect(await notificacoesDe(aluno.id, 'COMUNICADO_OBRIGATORIO', id)).toEqual([
         expect.objectContaining({ entidade: 'Comunicado', entidadeId: id }),
       ]);
     });
@@ -231,7 +232,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
       const novoId = (body as { usuario: { id: string } }).usuario.id;
 
       expect(await item(novoId, id)).toMatchObject({ automatico: true });
-      expect(await notificacoesDe(novoId, 'COMUNICADO_OBRIGATORIO')).toHaveLength(1);
+      expect(await notificacoesDe(novoId, 'COMUNICADO_OBRIGATORIO', id)).toHaveLength(1);
     });
 
     it('evento que já terminou não gera aviso', async () => {
@@ -251,7 +252,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
         .expect(200);
 
       expect(await item(aluno.id, id)).not.toBeNull();
-      expect(await notificacoesDe(aluno.id, 'COMUNICADO_OBRIGATORIO')).toHaveLength(0);
+      expect(await notificacoesDe(aluno.id, 'COMUNICADO_OBRIGATORIO', id)).toHaveLength(0);
     });
   });
 

@@ -1,0 +1,7267 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeLogin"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeRefresh"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "Autentica pelo cookie, não pelo header — por isso é `@Publico()`.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Liberada para quem está com a senha provisória: sem isso o usuário fica\npreso na tela de troca, sem conseguir nem sair da conta.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/eu": {
+      "get": {
+        "operationId": "AuthController_eu",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeEu"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Liberada para quem está com a senha provisória: é a rota que o layout do\nNext usa para descobrir o papel e montar a própria tela de troca.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/trocar-senha": {
+      "post": {
+        "operationId": "AuthController_trocarSenha",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrocarSenhaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ao trocar a senha, todas as sessões abertas do usuário caem.",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/senha/esqueci": {
+      "post": {
+        "operationId": "AuthController_esqueciSenha",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EsqueciSenhaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "summary": "Sempre 202, exista a conta ou não (§5.1).",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/senha/redefinir": {
+      "post": {
+        "operationId": "AuthController_redefinirSenha",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedefinirSenhaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/usuarios": {
+      "get": {
+        "operationId": "UsuariosController_listar",
+        "parameters": [
+          {
+            "name": "papel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SUPER_ADMIN",
+                "ADMIN",
+                "GREMIO",
+                "ALUNO"
+              ]
+            }
+          },
+          {
+            "name": "cursoId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serie",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIMEIRO",
+                "SEGUNDO",
+                "TERCEIRO"
+              ]
+            }
+          },
+          {
+            "name": "turno",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANHA",
+                "TARDE",
+                "NOITE",
+                "INTEGRAL"
+              ]
+            }
+          },
+          {
+            "name": "ativo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "busca",
+            "required": false,
+            "in": "query",
+            "description": "Casa com nome, e-mail ou matrícula.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordenarPor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "criadoEm",
+              "type": "string",
+              "enum": [
+                "nome",
+                "email",
+                "criadoEm",
+                "ultimoLoginEm"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UsuarioResumido"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      },
+      "post": {
+        "operationId": "UsuariosController_criar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriarUsuarioDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioCriado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/importar/modelo": {
+      "get": {
+        "operationId": "UsuariosController_baixarModelo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/importar": {
+      "post": {
+        "operationId": "UsuariosController_importar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "arquivo"
+                ],
+                "properties": {
+                  "arquivo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoDaImportacao"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/entregas-pendentes": {
+      "get": {
+        "operationId": "UsuariosController_entregasPendentes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EntregaPendenteDaFila"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Fila de credenciais a entregar em mãos. Também declarada antes de `:id`.\n\nExiste porque a escola não pode enviar e-mail pelo domínio do Centro Paula\nSouza — ver docs/pendencias-tecnicas.md, item 2.",
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/entregas-pendentes/{id}/concluir": {
+      "post": {
+        "operationId": "UsuariosController_concluirEntrega",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}": {
+      "get": {
+        "operationId": "UsuariosController_buscar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      },
+      "patch": {
+        "operationId": "UsuariosController_atualizar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarUsuarioDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      },
+      "delete": {
+        "operationId": "UsuariosController_excluir",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/credenciais": {
+      "patch": {
+        "operationId": "UsuariosController_atualizarCredenciais",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarCredenciaisDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredenciaisAlteradas"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/resetar-senha": {
+      "post": {
+        "operationId": "UsuariosController_resetarSenha",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SenhaResetada"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/status": {
+      "patch": {
+        "operationId": "UsuariosController_atualizarStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/usuarios/{id}/agenda": {
+      "get": {
+        "operationId": "UsuariosController_agenda",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ItemDeAgendaAuditado"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/api/v1/agenda": {
+      "get": {
+        "operationId": "AgendaController_listar",
+        "parameters": [
+          {
+            "name": "de",
+            "required": false,
+            "in": "query",
+            "description": "Recorte de período. Casa com itens cuja **janela do evento** cruza\n`[de, ate]`. Sem os dois, vem a agenda inteira.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "visao",
+            "required": false,
+            "in": "query",
+            "description": "Como o front vai desenhar. É contrato da rota e por isso é validado, mas\nnão muda a resposta: o recorte é sempre `de`/`ate` e montar mês, semana ou\nlista é trabalho do cliente. Decidido em 05/10/2026.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mes",
+                "semana",
+                "lista"
+              ]
+            }
+          },
+          {
+            "name": "incluirDispensados",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDaAgenda"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Agenda"
+        ]
+      }
+    },
+    "/api/v1/agenda/proximos": {
+      "get": {
+        "operationId": "AgendaController_proximos",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDaAgenda"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Agenda"
+        ]
+      }
+    },
+    "/api/v1/agenda/exportar.ics": {
+      "get": {
+        "operationId": "AgendaController_exportarIcs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Agenda"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/agenda": {
+      "post": {
+        "operationId": "AgendaDoComunicadoController_marcar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDaAgenda"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgendaDoComunicado"
+        ]
+      },
+      "delete": {
+        "operationId": "AgendaDoComunicadoController_desmarcar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgendaDoComunicado"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/dispensa": {
+      "post": {
+        "operationId": "AgendaDoComunicadoController_dispensar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispensaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDaAgenda"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgendaDoComunicado"
+        ]
+      },
+      "delete": {
+        "operationId": "AgendaDoComunicadoController_cancelarDispensa",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgendaDoComunicado"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/leitura": {
+      "post": {
+        "operationId": "AgendaDoComunicadoController_registrarLeitura",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDaAgenda"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgendaDoComunicado"
+        ]
+      }
+    },
+    "/api/v1/anos-letivos": {
+      "get": {
+        "operationId": "AnosLetivosController_listar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnoLetivoDaResposta"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Leitura aberta a qualquer autenticado: o front precisa rotular as telas.",
+        "tags": [
+          "AnosLetivos"
+        ]
+      },
+      "post": {
+        "operationId": "AnosLetivosController_criar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriarAnoLetivoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnoLetivoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AnosLetivos"
+        ]
+      }
+    },
+    "/api/v1/anos-letivos/corrente": {
+      "get": {
+        "operationId": "AnosLetivosController_corrente",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnoLetivoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AnosLetivos"
+        ]
+      }
+    },
+    "/api/v1/anos-letivos/{ano}": {
+      "patch": {
+        "operationId": "AnosLetivosController_atualizar",
+        "parameters": [
+          {
+            "name": "ano",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarAnoLetivoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnoLetivoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AnosLetivos"
+        ]
+      }
+    },
+    "/api/v1/anos-letivos/{ano}/tornar-corrente": {
+      "post": {
+        "operationId": "AnosLetivosController_tornarCorrente",
+        "parameters": [
+          {
+            "name": "ano",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnoLetivoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "A virada de ano, feita pela secretaria no painel.",
+        "tags": [
+          "AnosLetivos"
+        ]
+      }
+    },
+    "/api/v1/cursos": {
+      "get": {
+        "operationId": "CursosController_listar",
+        "parameters": [
+          {
+            "name": "incluirInativos",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CursoDaResposta"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Qualquer usuário autenticado: o front usa para montar filtros.",
+        "tags": [
+          "Cursos"
+        ]
+      },
+      "post": {
+        "operationId": "CursosController_criar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriarCursoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Cursos"
+        ]
+      }
+    },
+    "/api/v1/cursos/{id}": {
+      "patch": {
+        "operationId": "CursosController_atualizar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarCursoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Cursos"
+        ]
+      },
+      "delete": {
+        "operationId": "CursosController_excluir",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Cursos"
+        ]
+      }
+    },
+    "/api/v1/comunicados": {
+      "get": {
+        "operationId": "ComunicadosController_listar",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RASCUNHO",
+                "AGUARDANDO_AUTORIZACAO",
+                "AUTORIZADO",
+                "REJEITADO",
+                "PUBLICADO",
+                "ARQUIVADO"
+              ]
+            }
+          },
+          {
+            "name": "nivel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INFORMATIVO",
+                "OPCIONAL",
+                "OBRIGATORIO"
+              ]
+            }
+          },
+          {
+            "name": "autorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursoId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serie",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIMEIRO",
+                "SEGUNDO",
+                "TERCEIRO"
+              ]
+            }
+          },
+          {
+            "name": "turno",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANHA",
+                "TARDE",
+                "NOITE",
+                "INTEGRAL"
+              ]
+            }
+          },
+          {
+            "name": "de",
+            "required": false,
+            "in": "query",
+            "description": "Recorte de período. Casa com comunicados cuja **janela de exibição** cruza\n`[de, ate]` — e não a janela do evento, porque comunicado informativo não\ntem evento e desapareceria do filtro sem aviso.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "busca",
+            "required": false,
+            "in": "query",
+            "description": "Casa com título ou corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "anoLetivo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordenarPor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "criadoEm",
+              "type": "string",
+              "enum": [
+                "criadoEm",
+                "atualizadoEm",
+                "inicioExibicao",
+                "inicioEvento",
+                "titulo"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ComunicadoResumido"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Aberta a todos: o escopo por papel é aplicado no service (§5.4).",
+        "tags": [
+          "Comunicados"
+        ]
+      },
+      "post": {
+        "operationId": "ComunicadosController_criar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriarComunicadoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/comunicados/meus": {
+      "get": {
+        "operationId": "ComunicadosController_meus",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RASCUNHO",
+                "AGUARDANDO_AUTORIZACAO",
+                "AUTORIZADO",
+                "REJEITADO",
+                "PUBLICADO",
+                "ARQUIVADO"
+              ]
+            }
+          },
+          {
+            "name": "nivel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INFORMATIVO",
+                "OPCIONAL",
+                "OBRIGATORIO"
+              ]
+            }
+          },
+          {
+            "name": "autorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursoId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serie",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIMEIRO",
+                "SEGUNDO",
+                "TERCEIRO"
+              ]
+            }
+          },
+          {
+            "name": "turno",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANHA",
+                "TARDE",
+                "NOITE",
+                "INTEGRAL"
+              ]
+            }
+          },
+          {
+            "name": "de",
+            "required": false,
+            "in": "query",
+            "description": "Recorte de período. Casa com comunicados cuja **janela de exibição** cruza\n`[de, ate]` — e não a janela do evento, porque comunicado informativo não\ntem evento e desapareceria do filtro sem aviso.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "busca",
+            "required": false,
+            "in": "query",
+            "description": "Casa com título ou corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "anoLetivo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordenarPor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "criadoEm",
+              "type": "string",
+              "enum": [
+                "criadoEm",
+                "atualizadoEm",
+                "inicioExibicao",
+                "inicioEvento",
+                "titulo"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ComunicadoResumido"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}": {
+      "get": {
+        "operationId": "ComunicadosController_buscar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      },
+      "patch": {
+        "operationId": "ComunicadosController_atualizar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AtualizarComunicadoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      },
+      "delete": {
+        "operationId": "ComunicadosController_excluir",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/duplicar": {
+      "post": {
+        "operationId": "ComunicadosController_duplicar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/publicar": {
+      "post": {
+        "operationId": "ComunicadosController_publicar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicarComunicadoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Grêmio só passa daqui com o comunicado já AUTORIZADO (§5.4).",
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/despublicar": {
+      "post": {
+        "operationId": "ComunicadosController_despublicar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/arquivar": {
+      "post": {
+        "operationId": "ComunicadosController_arquivar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComunicadoDetalhado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Comunicados"
+        ]
+      }
+    },
+    "/api/v1/segmentos/previa": {
+      "post": {
+        "operationId": "SegmentosController_previa",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviaDeSegmentacaoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlcanceDaSegmentacao"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Segmentos"
+        ]
+      }
+    },
+    "/api/v1/conflitos": {
+      "get": {
+        "operationId": "ConflitosController_listar",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDENTE",
+                "RESOLVIDO",
+                "CONVIVENCIA_AUTORIZADA"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConflitoDaResposta"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Conflitos"
+        ]
+      }
+    },
+    "/api/v1/conflitos/contagem": {
+      "get": {
+        "operationId": "ConflitosController_contagem",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContagemDeConflitos"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Conflitos"
+        ]
+      }
+    },
+    "/api/v1/conflitos/{id}": {
+      "get": {
+        "operationId": "ConflitosController_buscar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflitoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Conflitos"
+        ]
+      }
+    },
+    "/api/v1/conflitos/{id}/ciente": {
+      "post": {
+        "operationId": "ConflitosController_marcarCiente",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Marca como vistas as notificações do usuário sobre este conflito.",
+        "tags": [
+          "Conflitos"
+        ]
+      }
+    },
+    "/api/v1/conflitos/{id}/autorizar-convivencia": {
+      "post": {
+        "operationId": "ConflitosController_autorizarConvivencia",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutorizarConvivenciaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflitoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Conflitos"
+        ]
+      }
+    },
+    "/api/v1/comunicados/verificar-conflitos": {
+      "post": {
+        "operationId": "ConflitosDoComunicadoController_verificar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificarConflitosDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoDaVerificacao"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Dry-run: diz o que a publicação encontraria, sem gravar nada.",
+        "tags": [
+          "ConflitosDoComunicado"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/conflitos": {
+      "get": {
+        "operationId": "ConflitosDoComunicadoController_doComunicado",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConflitoDaResposta"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ConflitosDoComunicado"
+        ]
+      }
+    },
+    "/api/v1/autorizacoes": {
+      "get": {
+        "operationId": "AutorizacoesController_listar",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "description": "A fila é por ordem de chegada: a §5.6 pede `solicitadoEm asc`.",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDENTE",
+                "APROVADA",
+                "RECUSADA",
+                "CANCELADA"
+              ]
+            }
+          },
+          {
+            "name": "solicitanteId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "de",
+            "required": false,
+            "in": "query",
+            "description": "Recorte por `solicitadoEm`.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SolicitacaoDaResposta"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Autorizacoes"
+        ]
+      }
+    },
+    "/api/v1/autorizacoes/contagem": {
+      "get": {
+        "operationId": "AutorizacoesController_contagem",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContagemDeAutorizacoes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Autorizacoes"
+        ]
+      }
+    },
+    "/api/v1/autorizacoes/{id}": {
+      "get": {
+        "operationId": "AutorizacoesController_buscar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitacaoDetalhada"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Também aberta ao grêmio; o service restringe a quem está envolvido.",
+        "tags": [
+          "Autorizacoes"
+        ]
+      }
+    },
+    "/api/v1/autorizacoes/{id}/aprovar": {
+      "post": {
+        "operationId": "AutorizacoesController_aprovar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AprovarAutorizacaoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitacaoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Autorizacoes"
+        ]
+      }
+    },
+    "/api/v1/autorizacoes/{id}/recusar": {
+      "post": {
+        "operationId": "AutorizacoesController_recusar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecusarAutorizacaoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitacaoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Autorizacoes"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/autorizacao": {
+      "post": {
+        "operationId": "AutorizacaoDoComunicadoController_solicitar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitacaoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AutorizacaoDoComunicado"
+        ]
+      },
+      "delete": {
+        "operationId": "AutorizacaoDoComunicadoController_cancelar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AutorizacaoDoComunicado"
+        ]
+      }
+    },
+    "/api/v1/notificacoes": {
+      "get": {
+        "operationId": "NotificacoesController_listar",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "apenasNaoLidas",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificacaoDaResposta"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notificacoes"
+        ]
+      }
+    },
+    "/api/v1/notificacoes/contagem": {
+      "get": {
+        "operationId": "NotificacoesController_contagem",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContagemDeNotificacoes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notificacoes"
+        ]
+      }
+    },
+    "/api/v1/notificacoes/marcar-todas-lidas": {
+      "post": {
+        "operationId": "NotificacoesController_marcarTodasLidas",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificacoesMarcadas"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notificacoes"
+        ]
+      }
+    },
+    "/api/v1/notificacoes/{id}/lida": {
+      "patch": {
+        "operationId": "NotificacoesController_marcarLida",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificacaoDaResposta"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notificacoes"
+        ]
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "operationId": "UploadsController_enviar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "arquivo"
+                ],
+                "properties": {
+                  "arquivo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCriado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{id}": {
+      "delete": {
+        "operationId": "UploadsController_remover",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Uploads"
+        ]
+      }
+    },
+    "/api/v1/uploads/{id}/arquivo": {
+      "get": {
+        "operationId": "UploadsController_baixar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "O conteúdo do anexo. Exige login, como todo o resto: anexo de rascunho ou\nde comunicado segmentado não pode abrir para quem só tem o link. O escopo\npor papel é aplicado no service.",
+        "tags": [
+          "Uploads"
+        ]
+      }
+    },
+    "/api/v1/auditoria": {
+      "get": {
+        "operationId": "AuditoriaController_listar",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "acao",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOGIN_FALHOU",
+                "USUARIO_CRIADO",
+                "USUARIO_ATUALIZADO",
+                "USUARIO_CREDENCIAIS_ALTERADAS",
+                "USUARIO_SENHA_RESETADA",
+                "USUARIO_STATUS_ALTERADO",
+                "USUARIO_EXCLUIDO",
+                "USUARIOS_IMPORTADOS",
+                "COMUNICADO_PUBLICADO",
+                "COMUNICADO_DESPUBLICADO",
+                "COMUNICADO_ARQUIVADO",
+                "COMUNICADO_EXCLUIDO",
+                "COMUNICADO_EDITADO",
+                "PARTICIPANTES_EXPORTADOS",
+                "DISPENSA_REGISTRADA",
+                "DISPENSA_CANCELADA",
+                "CONFLITO_REGISTRADO",
+                "CONFLITO_CONVIVENCIA_AUTORIZADA",
+                "AUTORIZACAO_SOLICITADA",
+                "AUTORIZACAO_CANCELADA",
+                "AUTORIZACAO_APROVADA",
+                "AUTORIZACAO_RECUSADA"
+              ]
+            }
+          },
+          {
+            "name": "entidade",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Usuario",
+                "ImportacaoDeUsuarios",
+                "Comunicado",
+                "ItemAgenda",
+                "Conflito",
+                "SolicitacaoAutorizacao"
+              ]
+            }
+          },
+          {
+            "name": "atorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "de",
+            "required": false,
+            "in": "query",
+            "description": "Recorte por `criadoEm`.",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LogDeAuditoria"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Auditoria"
+        ]
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "DashboardController_montar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DashboardDoAluno"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DashboardDaGestao"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DashboardDoSuperAdmin"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Dashboard"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/participantes": {
+      "get": {
+        "operationId": "RelatoriosController_participantes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CONFIRMADO",
+                "DISPENSADO",
+                "NAO_MARCADO"
+              ]
+            }
+          },
+          {
+            "name": "lido",
+            "required": false,
+            "in": "query",
+            "description": "`true` só quem leu; `false` só quem não leu.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursoId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serie",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIMEIRO",
+                "SEGUNDO",
+                "TERCEIRO"
+              ]
+            }
+          },
+          {
+            "name": "turno",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANHA",
+                "TARDE",
+                "NOITE",
+                "INTEGRAL"
+              ]
+            }
+          },
+          {
+            "name": "busca",
+            "required": false,
+            "in": "query",
+            "description": "Casa com o nome (sem acento nem caixa) ou com a matrícula.",
+            "schema": {
+              "maxLength": 150,
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordenarPor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "nome",
+              "type": "string",
+              "enum": [
+                "nome",
+                "turma",
+                "status",
+                "lidoEm"
+              ]
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "description": "Lista nominal: o natural é a ordem alfabética, então o padrão é `asc`.",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Participante"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "page",
+                        "limite",
+                        "total",
+                        "totalPaginas"
+                      ],
+                      "properties": {
+                        "page": {
+                          "type": "integer"
+                        },
+                        "limite": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalPaginas": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Autor e Super Admin; o service aplica a posse.",
+        "tags": [
+          "Relatorios"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/participantes/exportar": {
+      "get": {
+        "operationId": "RelatoriosController_exportar",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formato",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "xlsx",
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CONFIRMADO",
+                "DISPENSADO",
+                "NAO_MARCADO"
+              ]
+            }
+          },
+          {
+            "name": "lido",
+            "required": false,
+            "in": "query",
+            "description": "`true` só quem leu; `false` só quem não leu.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursoId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "serie",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRIMEIRO",
+                "SEGUNDO",
+                "TERCEIRO"
+              ]
+            }
+          },
+          {
+            "name": "turno",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MANHA",
+                "TARDE",
+                "NOITE",
+                "INTEGRAL"
+              ]
+            }
+          },
+          {
+            "name": "busca",
+            "required": false,
+            "in": "query",
+            "description": "Casa com o nome (sem acento nem caixa) ou com a matrícula.",
+            "schema": {
+              "maxLength": 150,
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordenarPor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "nome",
+              "type": "string",
+              "enum": [
+                "nome",
+                "turma",
+                "status",
+                "lidoEm"
+              ]
+            }
+          },
+          {
+            "name": "ordem",
+            "required": false,
+            "in": "query",
+            "description": "Lista nominal: o natural é a ordem alfabética, então o padrão é `asc`.",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Autor e Super Admin. Cada download vai para o log de auditoria.",
+        "tags": [
+          "Relatorios"
+        ]
+      }
+    },
+    "/api/v1/comunicados/{id}/metricas": {
+      "get": {
+        "operationId": "RelatoriosController_metricas",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricasDoComunicado"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Qualquer gestor: só números, sem nome de ninguém.",
+        "tags": [
+          "Relatorios"
+        ]
+      }
+    },
+    "/api/v1/saude": {
+      "get": {
+        "operationId": "SaudeController_verificar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeSaude"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro (§4).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaDeErro"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ],
+        "tags": [
+          "Saude"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Pidge",
+    "description": "",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "identificador": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "senha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identificador",
+          "senha"
+        ]
+      },
+      "PerfilDoAluno": {
+        "type": "object",
+        "properties": {
+          "anoLetivo": {
+            "type": "number"
+          },
+          "serie": {
+            "type": "string",
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          },
+          "curso": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "sigla": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "sigla"
+            ]
+          }
+        },
+        "required": [
+          "anoLetivo",
+          "serie",
+          "turno",
+          "curso"
+        ]
+      },
+      "UsuarioDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "matricula": {
+            "type": "string",
+            "nullable": true
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "ADMIN",
+              "GREMIO",
+              "ALUNO"
+            ]
+          },
+          "precisaTrocarSenha": {
+            "type": "boolean"
+          },
+          "perfilAluno": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PerfilDoAluno"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "email",
+          "matricula",
+          "papel",
+          "precisaTrocarSenha",
+          "perfilAluno"
+        ]
+      },
+      "RespostaDeLogin": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioDaResposta"
+          },
+          "trocaSenhaObrigatoria": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accessToken",
+          "usuario"
+        ]
+      },
+      "RespostaDeRefresh": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken"
+        ]
+      },
+      "PermissoesEfetivas": {
+        "type": "object",
+        "properties": {
+          "gerenciarContas": {
+            "type": "boolean"
+          },
+          "importarAlunos": {
+            "type": "boolean"
+          },
+          "gerenciarCursos": {
+            "type": "boolean"
+          },
+          "criarComunicado": {
+            "type": "boolean"
+          },
+          "publicarDireto": {
+            "type": "boolean"
+          },
+          "solicitarAutorizacao": {
+            "type": "boolean"
+          },
+          "aprovarAutorizacao": {
+            "type": "boolean"
+          },
+          "verComunicados": {
+            "type": "string",
+            "enum": [
+              "todos",
+              "proprios",
+              "nenhum"
+            ]
+          },
+          "editarComunicadoDeTerceiro": {
+            "type": "boolean"
+          },
+          "verParticipantes": {
+            "type": "string",
+            "enum": [
+              "todos",
+              "proprios",
+              "nenhum"
+            ]
+          },
+          "autorizarConvivencia": {
+            "type": "boolean"
+          },
+          "marcarAgenda": {
+            "type": "boolean"
+          },
+          "dispensarObrigatorio": {
+            "type": "boolean"
+          },
+          "verAuditoria": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gerenciarContas",
+          "importarAlunos",
+          "gerenciarCursos",
+          "criarComunicado",
+          "publicarDireto",
+          "solicitarAutorizacao",
+          "aprovarAutorizacao",
+          "verComunicados",
+          "editarComunicadoDeTerceiro",
+          "verParticipantes",
+          "autorizarConvivencia",
+          "marcarAgenda",
+          "dispensarObrigatorio",
+          "verAuditoria"
+        ]
+      },
+      "RespostaDeEu": {
+        "type": "object",
+        "properties": {
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioDaResposta"
+          },
+          "permissoes": {
+            "$ref": "#/components/schemas/PermissoesEfetivas"
+          }
+        },
+        "required": [
+          "usuario",
+          "permissoes"
+        ]
+      },
+      "TrocarSenhaDto": {
+        "type": "object",
+        "properties": {
+          "senhaAtual": {
+            "type": "string"
+          },
+          "novaSenha": {
+            "type": "string",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "senhaAtual",
+          "novaSenha"
+        ]
+      },
+      "EsqueciSenhaDto": {
+        "type": "object",
+        "properties": {
+          "identificador": {
+            "type": "string",
+            "description": "O mesmo do login: e-mail para a gestão, matrícula para o aluno.",
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "identificador"
+        ]
+      },
+      "RedefinirSenhaDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "novaSenha": {
+            "type": "string",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "token",
+          "novaSenha"
+        ]
+      },
+      "CursoResumido": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "sigla": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "sigla"
+        ]
+      },
+      "MatriculaDoAluno": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "anoLetivo": {
+            "type": "number"
+          },
+          "serie": {
+            "type": "string",
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          },
+          "curso": {
+            "$ref": "#/components/schemas/CursoResumido"
+          }
+        },
+        "required": [
+          "id",
+          "anoLetivo",
+          "serie",
+          "turno",
+          "curso"
+        ]
+      },
+      "UsuarioResumido": {
+        "type": "object",
+        "properties": {
+          "perfilAluno": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MatriculaDoAluno"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Login da gestão. Nulo no aluno, que entra pela matrícula."
+          },
+          "matricula": {
+            "type": "string",
+            "nullable": true,
+            "description": "Login do aluno, único na escola. Nulo em quem não é aluno."
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "ADMIN",
+              "GREMIO",
+              "ALUNO"
+            ]
+          },
+          "ativo": {
+            "type": "boolean"
+          },
+          "precisaTrocarSenha": {
+            "type": "boolean"
+          },
+          "ultimoLoginEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "atualizadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "perfilAluno",
+          "id",
+          "nome",
+          "email",
+          "matricula",
+          "papel",
+          "ativo",
+          "precisaTrocarSenha",
+          "ultimoLoginEm",
+          "criadoEm",
+          "atualizadoEm"
+        ]
+      },
+      "ErroDeLinha": {
+        "type": "object",
+        "properties": {
+          "linha": {
+            "type": "number"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "linha",
+          "motivo"
+        ]
+      },
+      "ResultadoDaImportacao": {
+        "type": "object",
+        "properties": {
+          "criados": {
+            "type": "number",
+            "description": "Contas novas."
+          },
+          "matriculados": {
+            "type": "number",
+            "description": "Contas que já existiam e ganharam matrícula no ano informado."
+          },
+          "ignorados": {
+            "type": "number",
+            "description": "Nada a fazer: a conta existe e já tem matrícula naquele ano."
+          },
+          "erros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErroDeLinha"
+            }
+          }
+        },
+        "required": [
+          "criados",
+          "matriculados",
+          "ignorados",
+          "erros"
+        ]
+      },
+      "EntregaPendenteDaFila": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "SENHA_PROVISORIA",
+              "REDEFINICAO_DE_SENHA"
+            ]
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "usuario": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "nullable": true
+              },
+              "matricula": {
+                "type": "string",
+                "nullable": true
+              },
+              "papel": {
+                "enum": [
+                  "SUPER_ADMIN",
+                  "ADMIN",
+                  "GREMIO",
+                  "ALUNO"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "email",
+              "matricula",
+              "papel"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "criadoEm",
+          "usuario"
+        ]
+      },
+      "CriarUsuarioDto": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "email": {
+            "type": "string",
+            "description": "Login e contato da gestão, e por isso obrigatório para ela. Opcional para\naluno: a escola não tem caixa postal para dar a ele, e o login dele é a\nmatrícula. Quem tiver e-mail pode informar — vale como contato e como\nsegunda forma de entrar.",
+            "format": "email"
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "ADMIN",
+              "GREMIO",
+              "ALUNO"
+            ]
+          },
+          "matricula": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "cursoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serie": {
+            "type": "string",
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          },
+          "anoLetivo": {
+            "type": "number",
+            "description": "Obrigatório e explícito: não existe regra de \"ano letivo corrente\" definida.\nVer docs/pendencias-tecnicas.md, item 4.",
+            "minimum": 2000,
+            "maximum": 2100
+          }
+        },
+        "required": [
+          "nome",
+          "papel"
+        ]
+      },
+      "UsuarioDetalhado": {
+        "type": "object",
+        "properties": {
+          "perfisAluno": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatriculaDoAluno"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Login da gestão. Nulo no aluno, que entra pela matrícula."
+          },
+          "matricula": {
+            "type": "string",
+            "nullable": true,
+            "description": "Login do aluno, único na escola. Nulo em quem não é aluno."
+          },
+          "papel": {
+            "enum": [
+              "SUPER_ADMIN",
+              "ADMIN",
+              "GREMIO",
+              "ALUNO"
+            ],
+            "type": "string"
+          },
+          "ativo": {
+            "type": "boolean"
+          },
+          "precisaTrocarSenha": {
+            "type": "boolean"
+          },
+          "ultimoLoginEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "atualizadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "perfisAluno",
+          "id",
+          "nome",
+          "email",
+          "matricula",
+          "papel",
+          "ativo",
+          "precisaTrocarSenha",
+          "ultimoLoginEm",
+          "criadoEm",
+          "atualizadoEm"
+        ]
+      },
+      "UsuarioCriado": {
+        "type": "object",
+        "properties": {
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioDetalhado"
+          },
+          "senhaProvisoria": {
+            "type": "string",
+            "description": "Exibida uma vez só: o banco guarda apenas o hash."
+          }
+        },
+        "required": [
+          "usuario",
+          "senhaProvisoria"
+        ]
+      },
+      "AtualizarUsuarioDto": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "cursoId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serie": {
+            "type": "string",
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          }
+        }
+      },
+      "AtualizarCredenciaisDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "`null` remove o e-mail; ausente não mexe nele.",
+            "format": "email"
+          },
+          "matricula": {
+            "type": "string",
+            "maxLength": 30
+          }
+        }
+      },
+      "CredenciaisAlteradas": {
+        "type": "object",
+        "properties": {
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioDetalhado"
+          },
+          "sessoesEncerradas": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "usuario",
+          "sessoesEncerradas"
+        ]
+      },
+      "SenhaResetada": {
+        "type": "object",
+        "properties": {
+          "senhaProvisoria": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "senhaProvisoria"
+        ]
+      },
+      "AtualizarStatusDto": {
+        "type": "object",
+        "properties": {
+          "ativo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ativo"
+        ]
+      },
+      "ComunicadoAuditado": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ]
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "nivel",
+          "inicioEvento",
+          "fimEvento",
+          "local"
+        ]
+      },
+      "ItemDeAgendaAuditado": {
+        "type": "object",
+        "properties": {
+          "comunicado": {
+            "$ref": "#/components/schemas/ComunicadoAuditado"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CONFIRMADO",
+              "DISPENSADO"
+            ]
+          },
+          "automatico": {
+            "type": "boolean"
+          },
+          "justificativa": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispensadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lidoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "comunicado",
+          "id",
+          "status",
+          "automatico",
+          "justificativa",
+          "dispensadoEm",
+          "lidoEm",
+          "criadoEm"
+        ]
+      },
+      "ComunicadoDoItemDaAgenda": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "nivel": {
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ],
+            "type": "string"
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "AGUARDANDO_AUTORIZACAO",
+              "AUTORIZADO",
+              "REJEITADO",
+              "PUBLICADO",
+              "ARQUIVADO"
+            ]
+          },
+          "eventoCancelado": {
+            "type": "boolean",
+            "description": "O comunicado foi arquivado antes de o evento começar: o evento não vai\nacontecer (§5.8.3). O item fica na agenda como histórico, e o `.ics` o\nmanda como `STATUS:CANCELLED`."
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "nivel",
+          "inicioEvento",
+          "fimEvento",
+          "local",
+          "status",
+          "eventoCancelado"
+        ]
+      },
+      "ItemDaAgenda": {
+        "type": "object",
+        "properties": {
+          "marcadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "comunicado": {
+            "$ref": "#/components/schemas/ComunicadoDoItemDaAgenda"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "CONFIRMADO",
+              "DISPENSADO"
+            ],
+            "type": "string"
+          },
+          "automatico": {
+            "type": "boolean"
+          },
+          "justificativa": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispensadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lidoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "marcadoEm",
+          "comunicado",
+          "id",
+          "status",
+          "automatico",
+          "justificativa",
+          "dispensadoEm",
+          "lidoEm",
+          "criadoEm"
+        ]
+      },
+      "DispensaDto": {
+        "type": "object",
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "description": "Opcional e sem tamanho mínimo aqui de propósito: a tabela 4.1 pede\n`422 JUSTIFICATIVA_OBRIGATORIA` para \"sem texto ou com menos de 10\ncaracteres\", e o `ValidationPipe` responderia 400 genérico. Quem cobra o\nmínimo é o `AgendaService`."
+          }
+        }
+      },
+      "AnoLetivoDaResposta": {
+        "type": "object",
+        "properties": {
+          "ano": {
+            "type": "number"
+          },
+          "inicioEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "corrente": {
+            "type": "boolean"
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "atualizadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ano",
+          "inicioEm",
+          "fimEm",
+          "corrente",
+          "criadoEm",
+          "atualizadoEm"
+        ]
+      },
+      "CriarAnoLetivoDto": {
+        "type": "object",
+        "properties": {
+          "ano": {
+            "type": "number",
+            "minimum": 2000,
+            "maximum": 2100
+          },
+          "inicioEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ano",
+          "inicioEm",
+          "fimEm"
+        ]
+      },
+      "AtualizarAnoLetivoDto": {
+        "type": "object",
+        "properties": {
+          "inicioEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        }
+      },
+      "CursoDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "sigla": {
+            "type": "string"
+          },
+          "ativo": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "sigla",
+          "ativo"
+        ]
+      },
+      "CriarCursoDto": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "sigla": {
+            "type": "string",
+            "description": "Sigla sempre em maiúsculas: é o que aparece na segmentação.",
+            "minLength": 2,
+            "maxLength": 10
+          }
+        },
+        "required": [
+          "nome",
+          "sigla"
+        ]
+      },
+      "AtualizarCursoDto": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "sigla": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 10
+          },
+          "ativo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SegmentoDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cursoId": {
+            "type": "string",
+            "nullable": true
+          },
+          "curso": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "sigla": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "sigla"
+            ]
+          },
+          "serie": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "cursoId",
+          "curso",
+          "serie",
+          "turno"
+        ]
+      },
+      "AutorResumido": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nulo é possível no schema, mas autor de comunicado é sempre da gestão."
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "email"
+        ]
+      },
+      "ComunicadoResumido": {
+        "type": "object",
+        "properties": {
+          "segmentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDaResposta"
+            }
+          },
+          "totalDeAnexos": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "nivel": {
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RASCUNHO",
+              "AGUARDANDO_AUTORIZACAO",
+              "AUTORIZADO",
+              "REJEITADO",
+              "PUBLICADO",
+              "ARQUIVADO"
+            ],
+            "type": "string"
+          },
+          "anoLetivo": {
+            "type": "number"
+          },
+          "inicioExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true
+          },
+          "publicadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "atualizadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "autor": {
+            "$ref": "#/components/schemas/AutorResumido"
+          }
+        },
+        "required": [
+          "segmentos",
+          "totalDeAnexos",
+          "id",
+          "titulo",
+          "nivel",
+          "status",
+          "anoLetivo",
+          "inicioExibicao",
+          "fimExibicao",
+          "inicioEvento",
+          "fimEvento",
+          "local",
+          "publicadoEm",
+          "criadoEm",
+          "atualizadoEm",
+          "autor"
+        ]
+      },
+      "SegmentoDto": {
+        "type": "object",
+        "properties": {
+          "cursoId": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "format": "uuid"
+          },
+          "serie": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          }
+        }
+      },
+      "CriarComunicadoDto": {
+        "type": "object",
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "corpo": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ]
+          },
+          "inicioExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "`null` quando o comunicado não tem evento (§2.1).",
+            "default": null
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "default": null
+          },
+          "local": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "maxLength": 200
+          },
+          "segmentos": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDto"
+            }
+          },
+          "anexosIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "titulo",
+          "corpo",
+          "nivel",
+          "inicioExibicao",
+          "fimExibicao",
+          "segmentos"
+        ]
+      },
+      "AnexoDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "nomeArquivo": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "tamanhoBytes": {
+            "type": "number"
+          },
+          "ordem": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "nomeArquivo",
+          "mimeType",
+          "tamanhoBytes",
+          "ordem"
+        ]
+      },
+      "ComunicadoDetalhado": {
+        "type": "object",
+        "properties": {
+          "corpo": {
+            "type": "string"
+          },
+          "segmentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDaResposta"
+            }
+          },
+          "anexos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnexoDaResposta"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "nivel": {
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RASCUNHO",
+              "AGUARDANDO_AUTORIZACAO",
+              "AUTORIZADO",
+              "REJEITADO",
+              "PUBLICADO",
+              "ARQUIVADO"
+            ],
+            "type": "string"
+          },
+          "anoLetivo": {
+            "type": "number"
+          },
+          "inicioExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true
+          },
+          "publicadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "atualizadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "autor": {
+            "$ref": "#/components/schemas/AutorResumido"
+          }
+        },
+        "required": [
+          "corpo",
+          "segmentos",
+          "anexos",
+          "id",
+          "titulo",
+          "nivel",
+          "status",
+          "anoLetivo",
+          "inicioExibicao",
+          "fimExibicao",
+          "inicioEvento",
+          "fimEvento",
+          "local",
+          "publicadoEm",
+          "criadoEm",
+          "atualizadoEm",
+          "autor"
+        ]
+      },
+      "AtualizarComunicadoDto": {
+        "type": "object",
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "corpo": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ]
+          },
+          "inicioExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimExibicao": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "segmentos": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDto"
+            }
+          },
+          "anexosIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "confirmarConflitos": {
+            "description": "Só tem efeito ao editar um comunicado `PUBLICADO`: ids dos comunicados cujo\nconflito novo o autor já viu e aceita (§6.3), como em `POST /publicar`.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PublicarComunicadoDto": {
+        "type": "object",
+        "properties": {
+          "confirmarConflitos": {
+            "description": "Ids dos comunicados cujo conflito o autor já viu e aceita (§6.2).\n\nPrecisa cobrir todos os conflitos que a publicação encontrar; se faltar\num, a resposta é `409 CONFLITO_DE_AGENDA` com os que ficaram de fora.",
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PreviaDeSegmentacaoDto": {
+        "type": "object",
+        "properties": {
+          "segmentos": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDto"
+            }
+          }
+        },
+        "required": [
+          "segmentos"
+        ]
+      },
+      "QuebraPorCurso": {
+        "type": "object",
+        "properties": {
+          "cursoId": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "sigla": {
+            "type": "string"
+          },
+          "totalAlunos": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "cursoId",
+          "nome",
+          "sigla",
+          "totalAlunos"
+        ]
+      },
+      "AlcanceDaSegmentacao": {
+        "type": "object",
+        "properties": {
+          "totalAlunos": {
+            "type": "number"
+          },
+          "quebraPorCurso": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuebraPorCurso"
+            }
+          },
+          "anoLetivo": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalAlunos",
+          "quebraPorCurso",
+          "anoLetivo"
+        ]
+      },
+      "ComunicadoEmConflito": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "AGUARDANDO_AUTORIZACAO",
+              "AUTORIZADO",
+              "REJEITADO",
+              "PUBLICADO",
+              "ARQUIVADO"
+            ]
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true
+          },
+          "autor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ]
+          },
+          "segmentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDaResposta"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "nivel",
+          "status",
+          "inicioEvento",
+          "fimEvento",
+          "local",
+          "autor",
+          "segmentos"
+        ]
+      },
+      "ConflitoDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDENTE",
+              "RESOLVIDO",
+              "CONVIVENCIA_AUTORIZADA"
+            ],
+            "type": "string"
+          },
+          "alunosAfetados": {
+            "type": "number"
+          },
+          "minutosSobrepostos": {
+            "type": "number",
+            "description": "Pelos horários de hoje: zero se os dois já não se sobrepõem."
+          },
+          "detectadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resolvidoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "resolvidoPor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ]
+          },
+          "observacao": {
+            "type": "string",
+            "nullable": true
+          },
+          "comunicadoA": {
+            "description": "O que já estava publicado.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComunicadoEmConflito"
+              }
+            ]
+          },
+          "comunicadoB": {
+            "description": "O que foi publicado, ou editado, por cima.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComunicadoEmConflito"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "alunosAfetados",
+          "minutosSobrepostos",
+          "detectadoEm",
+          "resolvidoEm",
+          "resolvidoPor",
+          "observacao",
+          "comunicadoA",
+          "comunicadoB"
+        ]
+      },
+      "ContagemDeConflitos": {
+        "type": "object",
+        "properties": {
+          "pendentes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pendentes"
+        ]
+      },
+      "AutorizarConvivenciaDto": {
+        "type": "object",
+        "properties": {
+          "observacao": {
+            "type": "string",
+            "description": "Obrigatória, sem tamanho mínimo (decidido em 05/10/2026): é o único\nregistro de por que os dois eventos podem coexistir.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "observacao"
+        ]
+      },
+      "VerificarConflitosDto": {
+        "type": "object",
+        "properties": {
+          "comunicadoId": {
+            "type": "string",
+            "description": "Ao editar: o próprio comunicado não conflita consigo mesmo.",
+            "format": "uuid"
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "default": null
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "default": null
+          },
+          "segmentos": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoDto"
+            }
+          },
+          "titulo": {
+            "type": "object"
+          },
+          "corpo": {
+            "type": "object"
+          },
+          "nivel": {
+            "type": "object"
+          },
+          "inicioExibicao": {
+            "type": "object"
+          },
+          "fimExibicao": {
+            "type": "object"
+          },
+          "local": {
+            "type": "object"
+          },
+          "anexosIds": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "segmentos"
+        ]
+      },
+      "SegmentoEmComum": {
+        "type": "object",
+        "properties": {
+          "cursoId": {
+            "type": "string",
+            "nullable": true
+          },
+          "curso": {
+            "type": "string",
+            "description": "Nome do curso, ou \"Todos\" quando o recorte não filtra por curso (§6.2)."
+          },
+          "serie": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          }
+        },
+        "required": [
+          "cursoId",
+          "curso",
+          "serie",
+          "turno"
+        ]
+      },
+      "ConflitoPotencial": {
+        "type": "object",
+        "properties": {
+          "comunicadoId": {
+            "type": "string",
+            "description": "O comunicado já publicado que ocupa o horário."
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "autor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome"
+            ]
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "minutosSobrepostos": {
+            "type": "number"
+          },
+          "alunosAfetados": {
+            "type": "number"
+          },
+          "segmentosEmComum": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentoEmComum"
+            }
+          }
+        },
+        "required": [
+          "comunicadoId",
+          "titulo",
+          "autor",
+          "inicioEvento",
+          "fimEvento",
+          "minutosSobrepostos",
+          "alunosAfetados",
+          "segmentosEmComum"
+        ]
+      },
+      "ResultadoDaVerificacao": {
+        "type": "object",
+        "properties": {
+          "conflitos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflitoPotencial"
+            }
+          }
+        },
+        "required": [
+          "conflitos"
+        ]
+      },
+      "PessoaResumida": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ]
+      },
+      "SolicitacaoDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDENTE",
+              "APROVADA",
+              "RECUSADA",
+              "CANCELADA"
+            ],
+            "type": "string"
+          },
+          "parecer": {
+            "type": "string",
+            "nullable": true,
+            "description": "O texto do Super Admin: obrigatório na recusa, opcional na aprovação\n(é onde a `observacao` de `/aprovar` fica guardada)."
+          },
+          "solicitadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revisadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "solicitante": {
+            "$ref": "#/components/schemas/PessoaResumida"
+          },
+          "revisor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PessoaResumida"
+              }
+            ]
+          },
+          "comunicado": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "titulo": {
+                "type": "string"
+              },
+              "nivel": {
+                "enum": [
+                  "INFORMATIVO",
+                  "OPCIONAL",
+                  "OBRIGATORIO"
+                ],
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "RASCUNHO",
+                  "AGUARDANDO_AUTORIZACAO",
+                  "AUTORIZADO",
+                  "REJEITADO",
+                  "PUBLICADO",
+                  "ARQUIVADO"
+                ],
+                "type": "string"
+              },
+              "inicioEvento": {
+                "format": "date-time",
+                "type": "string",
+                "nullable": true
+              },
+              "fimEvento": {
+                "format": "date-time",
+                "type": "string",
+                "nullable": true
+              },
+              "autor": {
+                "$ref": "#/components/schemas/PessoaResumida"
+              }
+            },
+            "required": [
+              "id",
+              "titulo",
+              "nivel",
+              "status",
+              "inicioEvento",
+              "fimEvento",
+              "autor"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "parecer",
+          "solicitadoEm",
+          "revisadoEm",
+          "solicitante",
+          "revisor",
+          "comunicado"
+        ]
+      },
+      "ContagemDeAutorizacoes": {
+        "type": "object",
+        "properties": {
+          "pendentes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pendentes"
+        ]
+      },
+      "SolicitacaoDetalhada": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDENTE",
+              "APROVADA",
+              "RECUSADA",
+              "CANCELADA"
+            ],
+            "type": "string"
+          },
+          "parecer": {
+            "type": "string",
+            "nullable": true,
+            "description": "O texto do Super Admin: obrigatório na recusa, opcional na aprovação\n(é onde a `observacao` de `/aprovar` fica guardada)."
+          },
+          "solicitadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revisadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "solicitante": {
+            "$ref": "#/components/schemas/PessoaResumida"
+          },
+          "revisor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PessoaResumida"
+              }
+            ]
+          },
+          "comunicado": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "titulo": {
+                "type": "string"
+              },
+              "nivel": {
+                "enum": [
+                  "INFORMATIVO",
+                  "OPCIONAL",
+                  "OBRIGATORIO"
+                ],
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "RASCUNHO",
+                  "AGUARDANDO_AUTORIZACAO",
+                  "AUTORIZADO",
+                  "REJEITADO",
+                  "PUBLICADO",
+                  "ARQUIVADO"
+                ],
+                "type": "string"
+              },
+              "inicioEvento": {
+                "format": "date-time",
+                "type": "string",
+                "nullable": true
+              },
+              "fimEvento": {
+                "format": "date-time",
+                "type": "string",
+                "nullable": true
+              },
+              "autor": {
+                "$ref": "#/components/schemas/PessoaResumida"
+              }
+            },
+            "required": [
+              "id",
+              "titulo",
+              "nivel",
+              "status",
+              "inicioEvento",
+              "fimEvento",
+              "autor"
+            ]
+          },
+          "preview": {
+            "nullable": true,
+            "description": "O comunicado inteiro, como em `GET /comunicados/:id`. Nulo se foi excluído.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ComunicadoDetalhado"
+              }
+            ]
+          },
+          "conflitos": {
+            "description": "O que a publicação encontraria hoje, se o comunicado fosse publicado.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflitoPotencial"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "parecer",
+          "solicitadoEm",
+          "revisadoEm",
+          "solicitante",
+          "revisor",
+          "comunicado",
+          "preview",
+          "conflitos"
+        ]
+      },
+      "AprovarAutorizacaoDto": {
+        "type": "object",
+        "properties": {
+          "observacao": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "RecusarAutorizacaoDto": {
+        "type": "object",
+        "properties": {
+          "parecer": {
+            "type": "string",
+            "description": "Obrigatório: é o que diz ao grêmio o que corrigir antes de reenviar.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "parecer"
+        ]
+      },
+      "NotificacaoDaResposta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "linkRelativo": {
+            "type": "string",
+            "nullable": true
+          },
+          "entidade": {
+            "type": "string",
+            "nullable": true,
+            "description": "`Comunicado`, `Conflito` ou `SolicitacaoAutorizacao`; nulo se não fala de nada."
+          },
+          "entidadeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lidaEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tipo",
+          "titulo",
+          "mensagem",
+          "linkRelativo",
+          "entidade",
+          "entidadeId",
+          "lidaEm",
+          "criadoEm"
+        ]
+      },
+      "ContagemDeNotificacoes": {
+        "type": "object",
+        "properties": {
+          "naoLidas": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "naoLidas"
+        ]
+      },
+      "NotificacoesMarcadas": {
+        "type": "object",
+        "properties": {
+          "marcadas": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "marcadas"
+        ]
+      },
+      "UploadCriado": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "mimeType"
+        ]
+      },
+      "LogDeAuditoria": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "acao": {
+            "type": "string"
+          },
+          "entidade": {
+            "type": "string"
+          },
+          "entidadeId": {
+            "type": "string"
+          },
+          "payloadAntes": {
+            "type": "object"
+          },
+          "payloadDepois": {
+            "type": "object"
+          },
+          "ip": {
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ator": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "papel": {
+                "enum": [
+                  "SUPER_ADMIN",
+                  "ADMIN",
+                  "GREMIO",
+                  "ALUNO"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "papel"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "acao",
+          "entidade",
+          "entidadeId",
+          "payloadAntes",
+          "payloadDepois",
+          "ip",
+          "criadoEm",
+          "ator"
+        ]
+      },
+      "DashboardDoAluno": {
+        "type": "object",
+        "properties": {
+          "papel": {
+            "type": "string",
+            "enum": [
+              "ALUNO"
+            ]
+          },
+          "notificacoesNaoLidas": {
+            "type": "number"
+          },
+          "comunicadosNaoLidos": {
+            "type": "number",
+            "description": "Total de comunicados do mural que o aluno ainda não abriu."
+          },
+          "proximos": {
+            "description": "Os mesmos itens de `GET /agenda/proximos`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDaAgenda"
+            }
+          },
+          "naoLidos": {
+            "description": "Os mais recentes entre os não lidos.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComunicadoResumido"
+            }
+          }
+        },
+        "required": [
+          "papel",
+          "notificacoesNaoLidas",
+          "comunicadosNaoLidos",
+          "proximos",
+          "naoLidos"
+        ]
+      },
+      "ComunicadoDoPainel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "AGUARDANDO_AUTORIZACAO",
+              "AUTORIZADO",
+              "REJEITADO",
+              "PUBLICADO",
+              "ARQUIVADO"
+            ]
+          },
+          "inicioEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "fimEvento": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "local": {
+            "type": "string",
+            "nullable": true
+          },
+          "criadoEm": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "nivel",
+          "status",
+          "inicioEvento",
+          "fimEvento",
+          "local",
+          "criadoEm"
+        ]
+      },
+      "DashboardDaGestao": {
+        "type": "object",
+        "properties": {
+          "papel": {
+            "enum": [
+              "ADMIN",
+              "GREMIO"
+            ],
+            "type": "string"
+          },
+          "notificacoesNaoLidas": {
+            "type": "number"
+          },
+          "conflitosPendentes": {
+            "type": "number"
+          },
+          "meusComunicados": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Quantos comunicados o usuário tem em cada status. Sempre os seis."
+          },
+          "ultimosComunicados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComunicadoDoPainel"
+            }
+          },
+          "proximosEventos": {
+            "description": "Publicados pelo usuário cujo evento ainda não terminou.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComunicadoDoPainel"
+            }
+          }
+        },
+        "required": [
+          "papel",
+          "notificacoesNaoLidas",
+          "conflitosPendentes",
+          "meusComunicados",
+          "ultimosComunicados",
+          "proximosEventos"
+        ]
+      },
+      "DashboardDoSuperAdmin": {
+        "type": "object",
+        "properties": {
+          "papel": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN"
+            ]
+          },
+          "notificacoesNaoLidas": {
+            "type": "number"
+          },
+          "conflitosPendentes": {
+            "type": "number"
+          },
+          "autorizacoesPendentes": {
+            "type": "number"
+          },
+          "entregasPendentes": {
+            "type": "number",
+            "description": "Credenciais na fila para entregar em mãos (§10, item 3)."
+          },
+          "usuarios": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Contas ativas por papel. Sempre os quatro."
+          },
+          "filaDeAutorizacoes": {
+            "description": "As pendentes há mais tempo.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolicitacaoDaResposta"
+            }
+          },
+          "conflitosRecentes": {
+            "description": "Os pendentes detectados mais recentemente.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflitoDaResposta"
+            }
+          },
+          "meusComunicados": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Quantos comunicados o usuário tem em cada status. Sempre os seis."
+          },
+          "ultimosComunicados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComunicadoDoPainel"
+            }
+          },
+          "proximosEventos": {
+            "description": "Publicados pelo usuário cujo evento ainda não terminou.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComunicadoDoPainel"
+            }
+          }
+        },
+        "required": [
+          "papel",
+          "notificacoesNaoLidas",
+          "conflitosPendentes",
+          "autorizacoesPendentes",
+          "entregasPendentes",
+          "usuarios",
+          "filaDeAutorizacoes",
+          "conflitosRecentes",
+          "meusComunicados",
+          "ultimosComunicados",
+          "proximosEventos"
+        ]
+      },
+      "TurmaDoParticipante": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "`DS1M`, `ADM2T`."
+          },
+          "cursoId": {
+            "type": "string"
+          },
+          "curso": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "sigla": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "sigla"
+            ]
+          },
+          "serie": {
+            "type": "string",
+            "enum": [
+              "PRIMEIRO",
+              "SEGUNDO",
+              "TERCEIRO"
+            ]
+          },
+          "turno": {
+            "type": "string",
+            "enum": [
+              "MANHA",
+              "TARDE",
+              "NOITE",
+              "INTEGRAL"
+            ]
+          }
+        },
+        "required": [
+          "codigo",
+          "cursoId",
+          "curso",
+          "serie",
+          "turno"
+        ]
+      },
+      "Participante": {
+        "type": "object",
+        "properties": {
+          "aluno": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "nome": {
+                "type": "string"
+              },
+              "matricula": {
+                "type": "string",
+                "nullable": true
+              },
+              "ativo": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "matricula",
+              "ativo"
+            ]
+          },
+          "turma": {
+            "nullable": true,
+            "description": "Matrícula do aluno no ano letivo do comunicado.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TurmaDoParticipante"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CONFIRMADO",
+              "DISPENSADO",
+              "NAO_MARCADO"
+            ]
+          },
+          "justificativa": {
+            "type": "string",
+            "nullable": true,
+            "description": "Só quando `status = DISPENSADO`. Dado sensível: só autor e SA leem."
+          },
+          "dispensadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "marcadoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "lidoEm": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "noPublicoAtual": {
+            "type": "boolean",
+            "description": "`false` para quem deixou registro (leitura, marcação ou dispensa) e saiu do\npúblico depois — transferido, desativado ou excluído. Não entra nas\nmétricas (§5.9.1)."
+          }
+        },
+        "required": [
+          "aluno",
+          "turma",
+          "status",
+          "justificativa",
+          "dispensadoEm",
+          "marcadoEm",
+          "lidoEm",
+          "noPublicoAtual"
+        ]
+      },
+      "QuebraPorTurma": {
+        "type": "object",
+        "properties": {
+          "turma": {
+            "$ref": "#/components/schemas/TurmaDoParticipante"
+          },
+          "alcance": {
+            "type": "number",
+            "description": "Alunos do público atual."
+          },
+          "confirmados": {
+            "type": "number"
+          },
+          "dispensados": {
+            "type": "number"
+          },
+          "naoMarcados": {
+            "type": "number",
+            "description": "Só faz sentido em `OPCIONAL`; nos outros níveis é zero."
+          },
+          "lidos": {
+            "type": "number"
+          },
+          "taxaLeitura": {
+            "type": "number",
+            "description": "`lidos / alcance`, de 0 a 1, com quatro casas. Zero se não há alcance."
+          }
+        },
+        "required": [
+          "turma",
+          "alcance",
+          "confirmados",
+          "dispensados",
+          "naoMarcados",
+          "lidos",
+          "taxaLeitura"
+        ]
+      },
+      "MetricasDoComunicado": {
+        "type": "object",
+        "properties": {
+          "comunicadoId": {
+            "type": "string"
+          },
+          "nivel": {
+            "type": "string",
+            "enum": [
+              "INFORMATIVO",
+              "OPCIONAL",
+              "OBRIGATORIO"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RASCUNHO",
+              "AGUARDANDO_AUTORIZACAO",
+              "AUTORIZADO",
+              "REJEITADO",
+              "PUBLICADO",
+              "ARQUIVADO"
+            ]
+          },
+          "quebraPorTurma": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuebraPorTurma"
+            }
+          },
+          "alcance": {
+            "type": "number",
+            "description": "Alunos do público atual."
+          },
+          "confirmados": {
+            "type": "number"
+          },
+          "dispensados": {
+            "type": "number"
+          },
+          "naoMarcados": {
+            "type": "number",
+            "description": "Só faz sentido em `OPCIONAL`; nos outros níveis é zero."
+          },
+          "lidos": {
+            "type": "number"
+          },
+          "taxaLeitura": {
+            "type": "number",
+            "description": "`lidos / alcance`, de 0 a 1, com quatro casas. Zero se não há alcance."
+          }
+        },
+        "required": [
+          "comunicadoId",
+          "nivel",
+          "status",
+          "quebraPorTurma",
+          "alcance",
+          "confirmados",
+          "dispensados",
+          "naoMarcados",
+          "lidos",
+          "taxaLeitura"
+        ]
+      },
+      "RespostaDeSaude": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "INDISPONIVEL"
+            ]
+          },
+          "banco": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "banco"
+        ]
+      },
+      "RespostaDeErro": {
+        "type": "object",
+        "required": [
+          "statusCode",
+          "codigo",
+          "mensagem",
+          "detalhes",
+          "timestamp",
+          "caminho"
+        ],
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Tabela 4.1: CREDENCIAIS_INVALIDAS, CONTA_DESATIVADA, TROCA_DE_SENHA_OBRIGATORIA, SEM_PERMISSAO, NAO_E_AUTOR, AGUARDANDO_AUTORIZACAO, TRANSICAO_INVALIDA, CONFLITO_DE_AGENDA, JUSTIFICATIVA_OBRIGATORIA, DISPENSA_NAO_PERMITIDA, SEGMENTO_VAZIO, JANELA_INVALIDA, USUARIO_NAO_ENCONTRADO, CURSO_NAO_ENCONTRADO, COMUNICADO_NAO_ENCONTRADO, ANO_LETIVO_NAO_ENCONTRADO, EMAIL_EM_USO, MATRICULA_EM_USO, CURSO_DUPLICADO, CURSO_COM_ALUNOS, ANO_LETIVO_DUPLICADO, ANO_LETIVO_NAO_CONFIGURADO, PLANILHA_INVALIDA, ANEXO_INVALIDO, NIVEL_INCOMPATIVEL, CONFLITO_NAO_ENCONTRADO, AUTORIZACAO_NAO_ENCONTRADA, NOTIFICACAO_NAO_ENCONTRADA, RELATORIO_INDISPONIVEL, OPERACAO_NA_PROPRIA_CONTA, CURSO_INATIVO, CREDENCIAL_INCOMPATIVEL, MUITAS_TENTATIVAS. Fora dela, o nome do status HTTP (BAD_REQUEST, UNAUTHORIZED…)."
+          },
+          "mensagem": {
+            "type": "string"
+          },
+          "detalhes": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "Em erro de validação, `campos` traz as mensagens por campo."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "caminho": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
+}

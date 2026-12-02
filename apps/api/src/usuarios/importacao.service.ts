@@ -16,6 +16,7 @@ import { PlanilhaInvalida } from '../comum/erros/erros-de-dominio';
 import { ENTREGADOR_DE_CREDENCIAIS } from '../comum/entrega/entregador-de-credenciais';
 import type { EntregadorDeCredenciais } from '../comum/entrega/entregador-de-credenciais';
 import { PrismaService } from '../comum/prisma/prisma.service';
+import type { ErroDeLinha, ResultadoDaImportacao } from './tipos';
 
 /** Colunas aceitas, já normalizadas. `curso` recebe a sigla, não o id. */
 export const COLUNAS = [
@@ -34,29 +35,6 @@ const LOTE_DE_HASH = 8;
 
 /** A linha 1 é o cabeçalho, então a primeira linha de dados é a 2. */
 const PRIMEIRA_LINHA_DE_DADOS = 2;
-
-export interface ErroDeLinha {
-  linha: number;
-  motivo: string;
-}
-
-/**
- * Resposta de `POST /usuarios/importar`.
- *
- * A §5.2 prevê `{ criados, ignorados, erros }`. `matriculados` foi acrescentado
- * porque o histórico de matrícula precisa de uma forma de avançar de ano: sem
- * ele, reimportar a escola em 2027 marcaria todos como ignorados e não criaria
- * matrícula nenhuma. Ver docs/pendencias-tecnicas.md, item 4b.
- */
-export interface ResultadoDaImportacao {
-  /** Contas novas. */
-  criados: number;
-  /** Contas que já existiam e ganharam matrícula no ano informado. */
-  matriculados: number;
-  /** Nada a fazer: a conta existe e já tem matrícula naquele ano. */
-  ignorados: number;
-  erros: ErroDeLinha[];
-}
 
 interface LinhaValidada {
   linha: number;

@@ -10,7 +10,7 @@ import { ConflitoDeAgenda } from './erros-de-dominio';
 import { RespostaDeErro } from './resposta-de-erro';
 import { RelogioService } from '../relogio/relogio.service';
 
-const TIMESTAMP_FIXO = '2026-08-16T10:00:00-03:00';
+const TIMESTAMP_FIXO = '2026-08-16T13:00:00.000Z';
 const CAMINHO = '/api/v1/comunicados/uuid/publicar';
 
 function criarCenario(caminho = CAMINHO) {
@@ -24,7 +24,7 @@ function criarCenario(caminho = CAMINHO) {
     }),
   } as unknown as ArgumentsHost;
 
-  const relogio = { emIso: () => TIMESTAMP_FIXO } as RelogioService;
+  const relogio = { agora: () => new Date(TIMESTAMP_FIXO) } as RelogioService;
   const filtro = new FiltroDeExcecaoGlobal(relogio);
 
   const corpoEnviado = (): RespostaDeErro =>

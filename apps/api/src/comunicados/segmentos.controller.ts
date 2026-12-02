@@ -2,7 +2,8 @@ import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { Papel } from '@prisma/client';
 
 import { PreviaDeSegmentacaoDto } from './dto/segmento.dto';
-import { AlcanceDaSegmentacao, SegmentacaoService } from './segmentacao.service';
+import { AlcanceDaSegmentacao } from './tipos';
+import { SegmentacaoService } from './segmentacao.service';
 import { Papeis } from '../auth/decorators';
 
 /**

@@ -16,10 +16,11 @@ import {
   AutorizarConvivenciaDto,
   ListarConflitosDto,
 } from './dto/conflito.dto';
-import type { ConflitoDaResposta, ContagemDeConflitos } from './tipos';
+import { ConflitoDaResposta, ContagemDeConflitos } from './tipos';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+import { RespondePaginado } from '../comum/openapi/respostas';
 
 /**
  * Conflitos registrados (§5.7).
@@ -32,6 +33,7 @@ import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
 export class ConflitosController {
   constructor(private readonly conflitos: ConflitoService) {}
 
+  @RespondePaginado(ConflitoDaResposta)
   @Get()
   async listar(
     @Query() filtros: ListarConflitosDto,

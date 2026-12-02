@@ -52,8 +52,8 @@ deve voltar.
 
 ```bash
 pnpm build                    # sem warning
-pnpm test                     # 581 unitários
-pnpm test:e2e                 # 431 e2e, exigem o Postgres no ar
+pnpm test                     # 586 unitários
+pnpm test:e2e                 # 438 e2e, exigem o Postgres no ar
 ```
 
 Os e2e rodam em série (`maxWorkers: 1`) porque compartilham o banco.

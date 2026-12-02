@@ -20,16 +20,18 @@ import {
 } from './dto/comunicado.dto';
 import { ListarComunicadosDto } from './dto/listar-comunicados.dto';
 import { PublicarComunicadoDto } from './dto/publicar.dto';
-import type { ComunicadoDetalhado, ComunicadoResumido } from './tipos';
+import { ComunicadoDetalhado, ComunicadoResumido } from './tipos';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+import { RespondePaginado } from '../comum/openapi/respostas';
 
 @Controller('comunicados')
 export class ComunicadosController {
   constructor(private readonly comunicados: ComunicadosService) {}
 
   /** Aberta a todos: o escopo por papel é aplicado no service (§5.4). */
+  @RespondePaginado(ComunicadoResumido)
   @Get()
   async listar(
     @Query() filtros: ListarComunicadosDto,
@@ -40,6 +42,7 @@ export class ComunicadosController {
 
   // Antes de `:id`, senão "meus" seria lido como um uuid.
   @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
+  @RespondePaginado(ComunicadoResumido)
   @Get('meus')
   async meus(
     @Query() filtros: ListarComunicadosDto,
