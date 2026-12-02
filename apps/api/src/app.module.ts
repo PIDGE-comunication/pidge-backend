@@ -22,6 +22,7 @@ import { CursosModule } from './cursos/cursos.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { NotificacoesModule } from './notificacoes/notificacoes.module';
 import { RelatoriosModule } from './relatorios/relatorios.module';
+import { SaudeModule } from './saude/saude.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
 
@@ -51,6 +52,8 @@ const CAMINHO_DO_ENV = join(__dirname, '..', '..', '..', '.env');
     RelatoriosModule,
     // Rotina de hora em hora: fim da exibição, limpeza e retenção.
     ManutencaoModule,
+    // GET /saude, para o healthcheck e o monitoramento.
+    SaudeModule,
   ],
   providers: [
     // Registrado por DI para que o filtro receba o RelogioService.

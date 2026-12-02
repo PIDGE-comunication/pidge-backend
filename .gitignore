@@ -28,3 +28,9 @@ Thumbs.db
 
 # anexos enviados em POST /uploads (UPLOADS_DIR)
 /uploads/
+
+# produção
+.env.*
+!.env.example
+!.env.producao.example
+/backups/

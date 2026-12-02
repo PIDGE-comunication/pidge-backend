@@ -7,11 +7,13 @@ import {
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 
 import { AuthService } from './auth.service';
+import { LimiteDeTentativasGuard } from './limite-de-tentativas';
 import type { DadosDaSessao } from './auth.service';
 import {
   NOME_DO_COOKIE_DE_REFRESH,
@@ -38,6 +40,7 @@ export class AuthController {
   ) {}
 
   @Publico()
+  @UseGuards(LimiteDeTentativasGuard)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -117,6 +120,7 @@ export class AuthController {
 
   /** Sempre 202, exista a conta ou não (§5.1). */
   @Publico()
+  @UseGuards(LimiteDeTentativasGuard)
   @Post('senha/esqueci')
   @HttpCode(HttpStatus.ACCEPTED)
   async esqueciSenha(@Body() dto: EsqueciSenhaDto): Promise<void> {

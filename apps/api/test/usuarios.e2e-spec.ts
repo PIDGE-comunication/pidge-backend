@@ -7,6 +7,7 @@ import {
   autenticar,
   criarUsuario,
   limparDadosDeTeste,
+  limparFalhasDeLogin,
   SENHA_DE_TESTE,
   subirAplicacao,
 } from './ambiente';
@@ -48,6 +49,7 @@ describe('Usuários (e2e)', () => {
    * Aluno de teste pode não ter e-mail, então a matrícula também é varrida.
    */
   async function limparCriados(): Promise<void> {
+    await limparFalhasDeLogin(amb.prisma);
     await amb.prisma.usuario.deleteMany({
       where: {
         OR: [

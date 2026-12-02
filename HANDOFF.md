@@ -3,9 +3,9 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-11-24 · tarefas 1 a 11 feitas (a 11 na branch
-`tarefa-11-regras-pendentes`) · a §11 da especificação acabou · próximo passo:
-**tarefa 12, produção** — ver seção 3
+**Última atualização:** 2026-12-01 · tarefas 1 a 12 feitas (a 12 na branch
+`tarefa-12-producao`) · a §11 da especificação acabou · próximo passo:
+**tarefa 13, contrato** — ver seção 3
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -56,11 +56,11 @@ e **pnpm 10**; não rode `npm install`.
 
 ```bash
 pnpm build                    # deve passar sem warning
-pnpm test                     # 548 unitários
-pnpm test:e2e                 # 420 e2e, exigem Postgres no ar
+pnpm test                     # 581 unitários
+pnpm test:e2e                 # 431 e2e, exigem Postgres no ar
 ```
 
-Os três passaram em 2026-11-24, nestes números exatos, com Node 26.13.1 (LTS). Se você clonou e algum
+Os três passaram em 2026-12-01, nestes números exatos, com Node 24.23.0. Se você clonou e algum
 falha antes de você escrever qualquer linha, o problema é de ambiente (Postgres
 fora do ar, `.env` incompleto, migrations não aplicadas) — não de código.
 
@@ -121,7 +121,7 @@ São três blocos, cada um numa branch e num PR, nesta ordem:
       auditoria, proteção da própria conta do SA, troca de matrícula, curso
       inativo, rotina de hora em hora (arquivamento, órfãos, retenção),
       painel do SA com os comunicados dele e `Notificacao.entidadeId`.
-- [ ] **12. Produção** (`tarefa-12-producao`) — limite de tentativas no login,
+- [x] **12. Produção** (`tarefa-12-producao`) — limite de tentativas no login,
       helmet, `GET /saude`, `trust proxy`, validação do `.env`, Dockerfile,
       compose de produção com Caddy (HTTPS) e o backup conjunto de banco e
       uploads, para uma VPS Linux.
@@ -143,6 +143,10 @@ São três blocos, cada um numa branch e num PR, nesta ordem:
 - [x] `POST /auth/trocar-senha`
 - [x] `POST /auth/senha/esqueci`
 - [x] `POST /auth/senha/redefinir`
+
+### `/saude` (§5.1.3)
+
+- [x] `GET /saude`
 
 ### `/usuarios` (§5.2) — completo, tudo restrito a `SUPER_ADMIN`
 
@@ -403,10 +407,8 @@ Em 24/11/2026 a tarefa 11 resolveu a troca de matrícula, a limpeza de
 upload órfão, a notificação de quem chega depois, o log da edição, a
 retenção e o fim da exibição automático. O que resta:
 
-- [ ] **Backup dos anexos em produção.** Os arquivos de `POST /uploads` ficam
-      numa pasta do servidor, e o banco guarda só o registro: backup só do
-      banco devolve comunicados com anexos que não abrem. **Entra na tarefa
-      12**, com o checklist de `docs/pendencias-tecnicas.md`, item 14.
+- [ ] **Para onde vai a cópia externa do backup**, e por quanto tempo. O script
+      guarda 30 dias na VPS; tirar da máquina depende de um destino.
 
 O **pedido ao CPS** saiu da lista: o e-mail está descartado por tempo
 indeterminado e o sistema não depende dele em nenhum fluxo. Se um dia houver
@@ -415,10 +417,10 @@ provedor, é implementar `EntregadorDeCredenciais` e trocar o `useClass` do
 
 ### Dívida técnica vencida, que não precisa de decisão
 
-- [ ] **e2e de `403 TROCA_DE_SENHA_OBRIGATORIA`.** Devia ter entrado na tarefa 3,
-      quando surgiu a primeira rota protegida. Conferido em 21/09/2026: nenhum
-      dos 5 suites e2e exercita o 403. É curto e é a primeira coisa a fazer de
-      quem pega o projeto agora. Ver `docs/pendencias-tecnicas.md`, item 6.
+- [x] **e2e de `403 TROCA_DE_SENHA_OBRIGATORIA`.** Feito na tarefa 12.
+- [ ] **Três specs não passam no `tsc --noEmit`** (autorizacoes, duas vezes, e
+      uploads). O ts-jest não confere tipos (`isolatedModules`), então os testes
+      passam assim mesmo.
 
 ---
 
@@ -488,11 +490,22 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Tarefa 12: produção** (seção 3). Decidido em 24/11/2026: VPS Linux com
-Docker Compose (API + Postgres + Caddy para HTTPS), limite de tentativas no
-login por IP+identificador (`@nestjs/throttler`, `429 MUITAS_TENTATIVAS`, sem
-bloquear conta, falha de login auditada), helmet, `GET /saude`, `trust proxy`,
-validação do `.env` no boot e backup conjunto de banco e uploads.
+**Tarefa 13: contrato** (seção 3).
+
+### O que a tarefa 12 deixou pronto
+
+O passo a passo do servidor está em `docs/implantacao.md`.
+
+- **O primeiro Super Admin nasce por `pnpm super-admin:criar`** (decidido em
+  01/12/2026), que recusa se já houver um. Não rode o seed em produção.
+- **Configuração da aplicação vai em `src/configurar-aplicacao.ts`**, usada por
+  `main.ts` e pelos e2e. Não configure nada só no `main.ts`.
+- **Todo e2e sobe por `subirAplicacao()`**: é ela que afrouxa o limite de login.
+- **O `.env` é conferido no boot**, e não pelo `validate` do ConfigModule, que
+  congelaria valores que os e2e mudam depois.
+- **Backup e restauração foram ensaiados** em 01/12/2026 com a pilha completa:
+  dados apagados, restaurados e conferidos, e pacote corrompido recusado. Só
+  não foi testado em VPS real, com domínio e certificado públicos.
 
 ### O que a tarefa 11 deixou pronto
 

@@ -1,11 +1,9 @@
-﻿import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+﻿import { INestApplication } from '@nestjs/common';
 import { Papel } from '@prisma/client';
-import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
-import { AppModule } from '../src/app.module';
+import { limparFalhasDeLogin, subirAplicacao } from './ambiente';
 import { NOME_DO_COOKIE_DE_REFRESH } from '../src/auth/cookie-de-refresh';
 import { gerarHashDeSenha } from '../src/auth/hash-de-senha';
 import { PrismaService } from '../src/comum/prisma/prisma.service';
@@ -40,24 +38,7 @@ describe('Auth (e2e)', () => {
   let servidor: App;
 
   beforeAll(async () => {
-    const modulo = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = modulo.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    app.use(cookieParser());
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
-    await app.init();
-
-    prisma = app.get(PrismaService);
-    servidor = app.getHttpServer() as App;
+    ({ app, prisma, servidor } = await subirAplicacao());
 
     await limpar();
 
@@ -105,6 +86,7 @@ describe('Auth (e2e)', () => {
   });
 
   async function limpar(): Promise<void> {
+    await limparFalhasDeLogin(prisma);
     // Sessões e tokens caem em cascata junto com o usuário.
     await prisma.usuario.deleteMany({
       where: { OR: [{ email: { in: EMAILS } }, { matricula: MATRICULA_ALUNO }] },

@@ -10,6 +10,7 @@ import {
 } from '../comum/erros/erros-de-dominio';
 import { PrismaService } from '../comum/prisma/prisma.service';
 import { RelogioService } from '../comum/relogio/relogio.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 
 const AGORA = new Date('2026-08-16T12:00:00.000Z');
 
@@ -65,6 +66,7 @@ interface Mocks {
     entregarTokenDeRedefinicao: jest.Mock;
     entregarSenhaProvisoria: jest.Mock;
   };
+  auditoria: { registrar: jest.Mock };
 }
 
 function montar(): Mocks {
@@ -112,15 +114,18 @@ function montar(): Mocks {
     entregarSenhaProvisoria: jest.fn().mockResolvedValue(undefined),
   };
 
+  const auditoria = { registrar: jest.fn().mockResolvedValue(undefined) };
+
   const servico = new AuthService(
     prisma as unknown as PrismaService,
     senhas as unknown as SenhaService,
     tokens as unknown as TokenService,
     relogio,
     entregador,
+    auditoria as unknown as AuditoriaService,
   );
 
-  return { servico, prisma, senhas, tokens, entregador };
+  return { servico, prisma, senhas, tokens, entregador, auditoria };
 }
 
 beforeEach(() => {

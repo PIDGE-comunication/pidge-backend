@@ -1,0 +1,13 @@
+{$DOMINIO} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3333
+	}
+
+	# O frontend entra aqui quando tiver imagem. Mesmo domínio, de propósito: o
+	# cookie de refresh é SameSite=Lax.
+	handle {
+		respond "Pidge API" 404
+	}
+}

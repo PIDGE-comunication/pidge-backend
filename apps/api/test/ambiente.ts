@@ -1,13 +1,14 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Papel } from '@prisma/client';
-import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 
 import { AppModule } from '../src/app.module';
 import { gerarHashDeSenha } from '../src/auth/hash-de-senha';
 import { PrismaService } from '../src/comum/prisma/prisma.service';
+import { configurarAplicacao } from '../src/configurar-aplicacao';
 
 export const SENHA_DE_TESTE = 'SenhaDeTeste@2026';
 
@@ -25,21 +26,17 @@ export async function subirAplicacao(): Promise<Ambiente> {
   // A rotina de hora em hora arquivaria e apagaria dados no meio de um suite.
   // Quem testa a manutenção chama `ManutencaoService.executar()` direto.
   process.env.ROTINAS_HABILITADAS = 'false';
+  // Os suites fazem dezenas de logins por minuto do mesmo IP. Quem testa o
+  // limite (429) define valores baixos antes de subir a aplicação.
+  process.env.LOGIN_LIMITE_POR_IDENTIFICADOR ??= '1000';
+  process.env.LOGIN_LIMITE_POR_IP ??= '100000';
 
   const modulo = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
 
-  const app = modulo.createNestApplication();
-  app.setGlobalPrefix('api/v1');
-  app.use(cookieParser());
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  const app = modulo.createNestApplication<NestExpressApplication>();
+  configurarAplicacao(app);
   await app.init();
 
   return {
@@ -90,6 +87,24 @@ export async function autenticar(
   return (resposta.body as { accessToken: string }).accessToken;
 }
 
+/** Chame antes de apagar as contas de teste: depois não há como achar os logs. */
+export async function limparFalhasDeLogin(prisma: PrismaService): Promise<void> {
+  // LOGIN_FALHOU tem ator nulo: só se acha pela conta que foi alvo.
+  const contas = await prisma.usuario.findMany({
+    where: {
+      OR: [
+        { email: { contains: SUFIXO_DE_TESTE } },
+        { nome: { startsWith: 'E2E ' } },
+        { matricula: { startsWith: 'ZZ' } },
+      ],
+    },
+    select: { id: true },
+  });
+  await prisma.logAuditoria.deleteMany({
+    where: { acao: 'LOGIN_FALHOU', entidadeId: { in: contas.map(({ id }) => id) } },
+  });
+}
+
 /**
  * Remove tudo que os testes criaram.
  *
@@ -124,6 +139,7 @@ export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
       },
     },
   });
+  await limparFalhasDeLogin(prisma);
   // Anexo órfão não cai na cascata do comunicado, e apagar o usuário só
   // anularia `enviadoPorId` — a linha ficaria para trás.
   await prisma.anexo.deleteMany({

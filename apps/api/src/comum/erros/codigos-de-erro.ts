@@ -57,6 +57,9 @@ export const CODIGOS_DE_ERRO = {
   OPERACAO_NA_PROPRIA_CONTA: HttpStatus.UNPROCESSABLE_ENTITY,
   CURSO_INATIVO: HttpStatus.UNPROCESSABLE_ENTITY,
   CREDENCIAL_INCOMPATIVEL: HttpStatus.UNPROCESSABLE_ENTITY,
+
+  // Incorporado em 24/11/2026, com a preparação para produção (tarefa 12).
+  MUITAS_TENTATIVAS: HttpStatus.TOO_MANY_REQUESTS,
 } as const satisfies Record<string, HttpStatus>;
 
 export type CodigoDeErro = keyof typeof CODIGOS_DE_ERRO;

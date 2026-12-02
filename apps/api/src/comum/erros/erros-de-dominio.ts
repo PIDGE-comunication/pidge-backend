@@ -488,3 +488,22 @@ export class CredencialIncompativel extends ErroDeDominio {
     );
   }
 }
+
+/**
+ * 429 — tentativas demais de login ou de "esqueci a senha" para o mesmo
+ * identificador, ou requisições demais do mesmo IP. A conta nunca é
+ * bloqueada: o limite cai sozinho em um minuto. Incorporado em 24/11/2026.
+ */
+export class MuitasTentativas extends ErroDeDominio {
+  constructor(
+    mensagem = 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.',
+    detalhes?: DetalhesDoErro,
+  ) {
+    super(
+      'MUITAS_TENTATIVAS',
+      mensagem,
+      CODIGOS_DE_ERRO.MUITAS_TENTATIVAS,
+      detalhes,
+    );
+  }
+}
