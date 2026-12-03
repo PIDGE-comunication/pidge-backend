@@ -3,9 +3,9 @@
 Estado do backend e o que falta. Escrito para quem chega agora, com ou sem
 assistente de IA.
 
-**Última atualização:** 2026-12-01 · tarefas 1 a 13 feitas (a 13 na branch
-`tarefa-13-contrato`, sobre a `tarefa-12-producao`) · o backend está completo ·
-próximo passo: **frontend**, no repositório `pidge-frontend`
+**Última atualização:** 2026-12-03 · backend e frontend completos · o frontend
+sobe no compose de produção daqui · próximo passo: **implantar**, seguindo
+`docs/implantacao.md`
 
 > ⚠️ **Mudou em 05/10/2026 — se você já tinha o repositório clonado, leia.**
 > O repositório agora é **só pnpm** (um `pnpm-lock.yaml` na raiz; o
@@ -26,9 +26,8 @@ próximo passo: **frontend**, no repositório `pidge-frontend`
 3. Leia **`docs/pendencias-tecnicas.md`** — decisões adiadas, armadilhas e o que
    está esperando decisão do dono do projeto.
 
-> ⚠️ O bloco de estrutura do `CLAUDE.md` ainda descreve um `apps/web` com o
-> Next.js. Esse diretório **não existe aqui** — o frontend fica em repositório
-> separado. Este repositório é só a API.
+> O frontend fica no repositório `pidge-frontend`. Este é só a API — mas o
+> compose de produção daqui sobe os dois, e espera o clone do front ao lado.
 
 > ⚠️ **Mais de uma pessoa trabalha neste repositório.** Antes de começar, dê
 > `git pull` e crie uma branch por tarefa (`tarefa-6-agenda-do-aluno`). Ao
@@ -129,6 +128,11 @@ São três blocos, cada um numa branch e num PR, nesta ordem:
       (`@nestjs/swagger`), datas sempre em UTC `Z`, erros de validação por
       campo e em português, `corpo` em Markdown com limite, e os docs do
       front (`pidge-frontend/docs`) refeitos a partir do código.
+- [x] **14. Frontend em produção** (`frontend-em-producao`) — todas as telas
+      da §8 prontas em `pidge-frontend`; o compose de produção constrói o
+      frontend do clone vizinho (`FRONTEND_DIR`) e o Caddy serve `/api` para a
+      API e o resto para o Next, no mesmo domínio. Ensaiado de ponta a ponta
+      numa instalação zerada em 03/12/2026.
 
 ---
 
@@ -418,6 +422,12 @@ provedor, é implementar `EntregadorDeCredenciais` e trocar o `useClass` do
 ### Dívida técnica vencida, que não precisa de decisão
 
 - [x] **e2e de `403 TROCA_DE_SENHA_OBRIGATORIA`.** Feito na tarefa 12.
+- [ ] **Dois campos nulos que o OpenAPI diz não nulos:**
+      `ConflitoDaResposta.resolvidoPor` e `LogDeAuditoria.ator` (e, desde
+      antes, `SegmentoDaResposta.curso`). O plugin do Swagger não marca
+      `nullable` em tipo objeto literal com `| null`. O front corrige nos
+      próprios tipos (`src/lib/tipos.ts`); aqui, falta anotar com
+      `@ApiProperty({ nullable: true, ... })` e gerar o `openapi.json` de novo.
 - [ ] **Três specs não passam no `tsc --noEmit`** (autorizacoes, duas vezes, e
       uploads). O ts-jest não confere tipos (`isolatedModules`), então os testes
       passam assim mesmo.
@@ -490,7 +500,9 @@ As regras completas estão no `CLAUDE.md`. As que mais aparecem na prática:
 
 ### Próximo passo
 
-**Frontend**, em `pidge-frontend`, a partir de `docs/openapi.json`.
+**Implantar**, pelo `docs/implantacao.md`: clonar os dois repositórios lado a
+lado, criar o primeiro Super Admin, agendar o backup e tirar a cópia da máquina
+(ver a seção 6). O frontend está completo em `pidge-frontend`.
 
 ### O que a tarefa 13 deixou pronto
 

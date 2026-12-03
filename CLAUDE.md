@@ -16,7 +16,7 @@ Pidge (Plataforma Integrada de Divulgação e Gestão Escolar) — plataforma de
 | API | NestJS + TypeScript |
 | ORM | Prisma |
 | Banco | PostgreSQL 16 |
-| Web | Next.js (App Router) + TypeScript |
+| Web | Next.js (App Router) + TypeScript, no repositório `pidge-frontend` |
 | Estilo | Tailwind CSS + CSS Modules |
 | Testes | Jest (unit) + Supertest (e2e) |
 
@@ -25,8 +25,7 @@ Pidge (Plataforma Integrada de Divulgação e Gestão Escolar) — plataforma de
 ```
 pidge/
 ├─ apps/
-│  ├─ api/    # NestJS
-│  └─ web/    # Next.js (já existe, hoje com mocks)
+│  └─ api/    # NestJS
 ├─ docs/
 │  └─ pidge-especificacao-api.md
 └─ docker-compose.yml

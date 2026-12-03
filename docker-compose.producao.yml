@@ -2,7 +2,9 @@
 #
 #   docker compose -f docker-compose.producao.yml --env-file .env.producao up -d --build
 #
-# Só o Caddy publica porta: o Postgres e a API ficam na rede interna.
+# Só o Caddy publica porta: Postgres, API e frontend ficam na rede interna.
+# O frontend é construído do repositório pidge-frontend, clonado ao lado deste
+# (FRONTEND_DIR muda o caminho).
 name: pidge-producao
 
 x-api: &ambiente-da-api
@@ -64,6 +66,13 @@ services:
       postgres: { condition: service_healthy }
       migracao: { condition: service_completed_successfully }
 
+  # O Next do pidge-frontend. Não fala com a API por dentro: o navegador chama
+  # /api no mesmo domínio, e o Caddy separa.
+  web:
+    build: { context: '${FRONTEND_DIR:-../pidge-frontend}' }
+    init: true
+    restart: unless-stopped
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -78,6 +87,7 @@ services:
       - caddy-config:/config
     depends_on:
       api: { condition: service_healthy }
+      web: { condition: service_healthy }
 
   # --- Sob demanda: docker compose ... run --rm <serviço> ---
 
