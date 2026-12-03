@@ -5,9 +5,9 @@
 		reverse_proxy api:3333
 	}
 
-	# O frontend entra aqui quando tiver imagem. Mesmo domínio, de propósito: o
-	# cookie de refresh é SameSite=Lax.
+	# O resto é o frontend. Mesmo domínio, de propósito: o cookie de refresh é
+	# SameSite=Lax, e o front chama /api sem CORS.
 	handle {
-		respond "Pidge API" 404
+		reverse_proxy web:3000
 	}
 }

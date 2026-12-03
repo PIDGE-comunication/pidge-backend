@@ -1,16 +1,22 @@
 # Implantação em produção
 
-VPS Linux com Docker Compose: API, Postgres e Caddy (HTTPS automático). Só o
-Caddy publica porta.
+VPS Linux com Docker Compose: frontend, API, Postgres e Caddy (HTTPS
+automático), tudo no mesmo domínio. Só o Caddy publica porta: `/api` vai para a
+API e o resto para o frontend.
 
 ## 1. Preparar
 
 1. Instale Docker com o plugin Compose (2.24 ou mais novo) e libere só as portas
    22, 80 e 443 no firewall.
 2. Aponte o DNS do domínio para a VPS. Sem isso o Caddy não emite certificado.
-3. Clone o repositório e preencha o ambiente:
+3. Clone os **dois** repositórios lado a lado — o compose daqui constrói o
+   frontend a partir de `../pidge-frontend` — e preencha o ambiente:
 
 ```bash
+cd /opt
+git clone <url>/pidge-backend.git pidge
+git clone <url>/pidge-frontend.git pidge-frontend
+cd pidge
 cp .env.producao.example .env.producao
 chmod 600 .env.producao
 sudo install -d -m 700 /var/backups/pidge
@@ -19,12 +25,15 @@ sudo install -d -m 700 /var/backups/pidge
 ## 2. Subir e atualizar
 
 O mesmo comando serve para os dois. As migrations rodam antes; se falharem, a
-API nova não sobe. **Faça backup antes de atualizar.**
+API nova não sobe. **Faça backup antes de atualizar.** Para atualizar, dê
+`git pull` **nos dois** repositórios antes: o frontend espera a API da mesma
+época.
 
 ```bash
 alias pidge='docker compose -f docker-compose.producao.yml --env-file .env.producao'
 pidge up -d --build
 curl https://SEU-DOMINIO/api/v1/saude     # {"status":"OK","banco":true}
+curl -I https://SEU-DOMINIO/login         # 200: o frontend
 ```
 
 > ⚠️ **Não rode o seed em produção.** Ele cria contas com senha publicada no
