@@ -16,10 +16,12 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Papel } from '@prisma/client';
 
 import { TAMANHO_MAXIMO_DO_ANEXO } from './tipo-de-arquivo';
-import type { UploadCriado } from './tipos';
+import { UploadCriado } from './tipos';
 import { UploadsService } from './uploads.service';
 import { Papeis, UsuarioAtual } from '../auth/decorators';
 import type { UsuarioAutenticado } from '../auth/tipos';
+import { RespondeArquivo } from '../comum/openapi/respostas';
+import { ApiBody, ApiConsumes } from '@nestjs/swagger';
 
 /** Anexos de comunicado (§5.5). */
 @Controller('uploads')
@@ -28,6 +30,14 @@ export class UploadsController {
 
   @Papeis(Papel.ADMIN, Papel.GREMIO, Papel.SUPER_ADMIN)
   @Post()
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['arquivo'],
+      properties: { arquivo: { type: 'string', format: 'binary' } },
+    },
+  })
   @UseInterceptors(
     FileInterceptor('arquivo', {
       limits: { fileSize: TAMANHO_MAXIMO_DO_ANEXO },
@@ -55,6 +65,7 @@ export class UploadsController {
    * de comunicado segmentado não pode abrir para quem só tem o link. O escopo
    * por papel é aplicado no service.
    */
+  @RespondeArquivo('image/png', 'image/jpeg', 'image/webp', 'application/pdf')
   @Get(':id/arquivo')
   // O tipo gravado já foi conferido contra o conteúdo; o navegador não precisa
   // (nem deve) tentar adivinhar outro.

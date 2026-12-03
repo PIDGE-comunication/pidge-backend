@@ -1,4 +1,4 @@
-export interface RespostaDeSaude {
-  status: 'OK' | 'INDISPONIVEL';
-  banco: boolean;
+export class RespostaDeSaude {
+  status!: 'OK' | 'INDISPONIVEL';
+  banco!: boolean;
 }

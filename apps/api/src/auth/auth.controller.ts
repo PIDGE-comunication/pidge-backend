@@ -25,11 +25,11 @@ import { EsqueciSenhaDto, RedefinirSenhaDto } from './dto/senha.dto';
 import { LoginDto } from './dto/login.dto';
 import type { RequisicaoAutenticada } from './requisicao-autenticada';
 import { TrocarSenhaDto } from './dto/trocar-senha.dto';
-import type {
+import {
   RespostaDeEu,
   RespostaDeLogin,
   RespostaDeRefresh,
-  UsuarioAutenticado,
+  type UsuarioAutenticado,
 } from './tipos';
 
 @Controller('auth')

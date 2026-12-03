@@ -23,9 +23,9 @@ import {
   AtualizarUsuarioDto,
   CriarUsuarioDto,
 } from './dto/usuario.dto';
-import { ImportacaoService, ResultadoDaImportacao } from './importacao.service';
+import { ImportacaoService } from './importacao.service';
 import { ListarUsuariosDto } from './dto/listar-usuarios.dto';
-import type {
+import {
   EntregaPendenteDaFila,
   ItemDeAgendaAuditado,
   UsuarioDetalhado,
@@ -37,6 +37,14 @@ import type { UsuarioAutenticado } from '../auth/tipos';
 import { PaginacaoDto } from '../comum/paginacao/paginacao.dto';
 import { PlanilhaInvalida } from '../comum/erros/erros-de-dominio';
 import type { RespostaPaginada } from '../comum/paginacao/resposta-paginada';
+import {
+  CredenciaisAlteradas,
+  ResultadoDaImportacao,
+  SenhaResetada,
+  UsuarioCriado,
+} from './tipos';
+import { RespondeArquivo, RespondePaginado } from '../comum/openapi/respostas';
+import { ApiBody, ApiConsumes } from '@nestjs/swagger';
 
 /** Teto do arquivo de importação. */
 const TAMANHO_MAXIMO_DA_PLANILHA = 10 * 1024 * 1024;
@@ -50,6 +58,7 @@ export class UsuariosController {
     private readonly importacao: ImportacaoService,
   ) {}
 
+  @RespondePaginado(UsuarioResumido)
   @Get()
   async listar(
     @Query() filtros: ListarUsuariosDto,
@@ -59,6 +68,7 @@ export class UsuariosController {
 
   // As duas rotas de importação vêm antes de `:id`: declaradas depois, o Nest
   // casaria "importar" como se fosse um id.
+  @RespondeArquivo('text/csv')
   @Get('importar/modelo')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="modelo-importacao.csv"')
@@ -67,6 +77,14 @@ export class UsuariosController {
   }
 
   @Post('importar')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['arquivo'],
+      properties: { arquivo: { type: 'string', format: 'binary' } },
+    },
+  })
   @UseInterceptors(
     FileInterceptor('arquivo', {
       limits: { fileSize: TAMANHO_MAXIMO_DA_PLANILHA },
@@ -95,6 +113,7 @@ export class UsuariosController {
    * Existe porque a escola não pode enviar e-mail pelo domínio do Centro Paula
    * Souza — ver docs/pendencias-tecnicas.md, item 2.
    */
+  @RespondePaginado(EntregaPendenteDaFila)
   @Get('entregas-pendentes')
   async entregasPendentes(
     @Query() paginacao: PaginacaoDto,
@@ -115,7 +134,7 @@ export class UsuariosController {
   async criar(
     @Body() dto: CriarUsuarioDto,
     @UsuarioAtual() superAdmin: UsuarioAutenticado,
-  ): Promise<{ usuario: UsuarioDetalhado; senhaProvisoria: string }> {
+  ): Promise<UsuarioCriado> {
     return this.usuarios.criar(dto, superAdmin.id);
   }
 
@@ -140,7 +159,7 @@ export class UsuariosController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AtualizarCredenciaisDto,
     @UsuarioAtual() superAdmin: UsuarioAutenticado,
-  ): Promise<{ usuario: UsuarioDetalhado; sessoesEncerradas: number }> {
+  ): Promise<CredenciaisAlteradas> {
     return this.usuarios.atualizarCredenciais(id, dto, superAdmin.id);
   }
 
@@ -149,7 +168,7 @@ export class UsuariosController {
   async resetarSenha(
     @Param('id', ParseUUIDPipe) id: string,
     @UsuarioAtual() superAdmin: UsuarioAutenticado,
-  ): Promise<{ senhaProvisoria: string }> {
+  ): Promise<SenhaResetada> {
     return this.usuarios.resetarSenha(id, superAdmin.id);
   }
 
@@ -171,6 +190,7 @@ export class UsuariosController {
     await this.usuarios.excluir(id, superAdmin.id);
   }
 
+  @RespondePaginado(ItemDeAgendaAuditado)
   @Get(':id/agenda')
   async agenda(
     @Param('id', ParseUUIDPipe) id: string,

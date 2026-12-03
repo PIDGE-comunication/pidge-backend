@@ -2,7 +2,7 @@ import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
 
 import { SaudeService } from './saude.service';
-import type { RespostaDeSaude } from './tipos';
+import { RespostaDeSaude } from './tipos';
 import { Publico } from '../auth/decorators';
 
 /** Para o healthcheck do contêiner e o monitoramento: 503 sem banco. */

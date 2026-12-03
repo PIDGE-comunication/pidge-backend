@@ -37,22 +37,27 @@ export interface ConteudoDaNotificacao extends AlvoDaNotificacao {
 }
 
 /** Item de `GET /notificacoes` (§5.10). */
-export interface NotificacaoDaResposta {
-  id: string;
-  tipo: string;
-  titulo: string;
-  mensagem: string;
-  linkRelativo: string | null;
+export class NotificacaoDaResposta {
+  id!: string;
+  tipo!: string;
+  titulo!: string;
+  mensagem!: string;
+  linkRelativo!: string | null;
   /** `Comunicado`, `Conflito` ou `SolicitacaoAutorizacao`; nulo se não fala de nada. */
-  entidade: string | null;
-  entidadeId: string | null;
-  lidaEm: Date | null;
-  criadoEm: Date;
+  entidade!: string | null;
+  entidadeId!: string | null;
+  lidaEm!: Date | null;
+  criadoEm!: Date;
+}
+
+/** Resposta de `POST /notificacoes/marcar-todas-lidas`. */
+export class NotificacoesMarcadas {
+  marcadas!: number;
 }
 
 /** Resposta de `GET /notificacoes/contagem`. */
-export interface ContagemDeNotificacoes {
-  naoLidas: number;
+export class ContagemDeNotificacoes {
+  naoLidas!: number;
 }
 
 /**

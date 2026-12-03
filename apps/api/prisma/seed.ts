@@ -66,6 +66,20 @@ const SERIES = [Serie.PRIMEIRO, Serie.SEGUNDO, Serie.TERCEIRO];
 const TURNOS = [Turno.MANHA, Turno.TARDE];
 const TOTAL_DE_ALUNOS = 30;
 
+const UM_DIA = 24 * 60 * 60 * 1000;
+
+/**
+ * As datas abaixo foram escritas como se hoje fosse 07/09/2026; aqui andam em
+ * dias inteiros até o hoje de verdade, mantendo hora e distância entre elas.
+ * Com data fixa, a rotina de manutenção arquivaria tudo e o mural nasceria vazio.
+ */
+const DESLOCAMENTO =
+  Math.floor((Date.now() - Date.parse('2026-09-07T00:00:00-03:00')) / UM_DIA) *
+  UM_DIA;
+
+const emTornoDeHoje = (data: string): Date =>
+  new Date(Date.parse(data) + DESLOCAMENTO);
+
 // --- comunicados -------------------------------------------------------------
 // Ids fixos para que o seed seja idempotente (Comunicado não tem chave natural).
 const ID_SIMULADO = '11111111-1111-4111-8111-111111111111';
@@ -75,7 +89,7 @@ const ID_TCC = '44444444-4444-4444-8444-444444444444';
 const ID_REUNIAO_PAIS = '55555555-5555-4555-8555-555555555555';
 const ID_PALESTRA = '66666666-6666-4666-8666-666666666666';
 
-const PUBLICADO_EM = new Date('2026-08-15T09:00:00-03:00');
+const PUBLICADO_EM = emTornoDeHoje('2026-08-15T09:00:00-03:00');
 
 interface SegmentoDoSeed {
   cursoSigla: string | null;
@@ -107,10 +121,10 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
       'Traga documento com foto e caneta preta.',
     emailDoAutor: 'admin@pidge.local',
     nivel: NivelObrig.OBRIGATORIO,
-    inicioExibicao: new Date('2026-09-01T08:00:00-03:00'),
-    fimExibicao: new Date('2026-09-12T23:59:00-03:00'),
-    inicioEvento: new Date('2026-09-12T13:00:00-03:00'),
-    fimEvento: new Date('2026-09-12T17:00:00-03:00'),
+    inicioExibicao: emTornoDeHoje('2026-09-01T08:00:00-03:00'),
+    fimExibicao: emTornoDeHoje('2026-09-12T23:59:00-03:00'),
+    inicioEvento: emTornoDeHoje('2026-09-12T13:00:00-03:00'),
+    fimEvento: emTornoDeHoje('2026-09-12T17:00:00-03:00'),
     local: 'Bloco C — salas 12 a 18',
     segmentos: [{ cursoSigla: null, serie: null, turno: null }],
   },
@@ -123,10 +137,10 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
       'trajetórias de carreira. Participação livre.',
     emailDoAutor: 'gremio@pidge.local',
     nivel: NivelObrig.OPCIONAL,
-    inicioExibicao: new Date('2026-09-05T08:00:00-03:00'),
-    fimExibicao: new Date('2026-09-30T23:59:00-03:00'),
-    inicioEvento: new Date('2026-09-26T09:00:00-03:00'),
-    fimEvento: new Date('2026-09-26T16:00:00-03:00'),
+    inicioExibicao: emTornoDeHoje('2026-09-05T08:00:00-03:00'),
+    fimExibicao: emTornoDeHoje('2026-09-30T23:59:00-03:00'),
+    inicioEvento: emTornoDeHoje('2026-09-26T09:00:00-03:00'),
+    fimEvento: emTornoDeHoje('2026-09-26T16:00:00-03:00'),
     local: 'Ginásio poliesportivo',
     segmentos: [
       { cursoSigla: 'DS', serie: null, turno: null },
@@ -142,8 +156,8 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
       'vegetariana diariamente.',
     emailDoAutor: 'admin@pidge.local',
     nivel: NivelObrig.INFORMATIVO,
-    inicioExibicao: new Date('2026-08-20T07:00:00-03:00'),
-    fimExibicao: new Date('2026-09-10T23:59:00-03:00'),
+    inicioExibicao: emTornoDeHoje('2026-08-20T07:00:00-03:00'),
+    fimExibicao: emTornoDeHoje('2026-09-10T23:59:00-03:00'),
     inicioEvento: null,
     fimEvento: null,
     local: null,
@@ -157,10 +171,10 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
       'justificada reprova o componente.',
     emailDoAutor: 'admin@pidge.local',
     nivel: NivelObrig.OBRIGATORIO,
-    inicioExibicao: new Date('2026-10-01T08:00:00-03:00'),
-    fimExibicao: new Date('2026-11-20T23:59:00-03:00'),
-    inicioEvento: new Date('2026-11-20T13:00:00-03:00'),
-    fimEvento: new Date('2026-11-20T18:00:00-03:00'),
+    inicioExibicao: emTornoDeHoje('2026-10-01T08:00:00-03:00'),
+    fimExibicao: emTornoDeHoje('2026-11-20T23:59:00-03:00'),
+    inicioEvento: emTornoDeHoje('2026-11-20T13:00:00-03:00'),
+    fimEvento: emTornoDeHoje('2026-11-20T18:00:00-03:00'),
     local: 'Auditório',
     segmentos: [{ cursoSigla: null, serie: Serie.TERCEIRO, turno: null }],
   },
@@ -169,7 +183,7 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
   // ATENÇÃO: a sobreposição entre os dois comunicados abaixo é INTENCIONAL.
   //
   // Ambos atingem exatamente o mesmo público — (todos os cursos, TERCEIRO, TARDE)
-  // — e seus eventos se cruzam em 14/09/2026 das 15h às 16h, uma hora de
+  // — e seus eventos se cruzam daqui a sete dias, das 15h às 16h, uma hora de
   // sobreposição. Servem de fixture para a detecção de conflito da tarefa 7 da
   // ordem de implementação. Não "corrija" os horários.
   //
@@ -183,10 +197,10 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
       'processo de vestibular.',
     emailDoAutor: 'admin@pidge.local',
     nivel: NivelObrig.OPCIONAL,
-    inicioExibicao: new Date('2026-09-01T08:00:00-03:00'),
-    fimExibicao: new Date('2026-09-14T23:59:00-03:00'),
-    inicioEvento: new Date('2026-09-14T14:00:00-03:00'),
-    fimEvento: new Date('2026-09-14T16:00:00-03:00'),
+    inicioExibicao: emTornoDeHoje('2026-09-01T08:00:00-03:00'),
+    fimExibicao: emTornoDeHoje('2026-09-14T23:59:00-03:00'),
+    inicioEvento: emTornoDeHoje('2026-09-14T14:00:00-03:00'),
+    fimEvento: emTornoDeHoje('2026-09-14T16:00:00-03:00'),
     local: 'Auditório',
     segmentos: [
       { cursoSigla: null, serie: Serie.TERCEIRO, turno: Turno.TARDE },
@@ -200,10 +214,10 @@ const COMUNICADOS: ComunicadoDoSeed[] = [
       'públicas falam sobre cronograma de inscrições.',
     emailDoAutor: 'gremio@pidge.local',
     nivel: NivelObrig.OBRIGATORIO,
-    inicioExibicao: new Date('2026-09-02T08:00:00-03:00'),
-    fimExibicao: new Date('2026-09-14T23:59:00-03:00'),
-    inicioEvento: new Date('2026-09-14T15:00:00-03:00'),
-    fimEvento: new Date('2026-09-14T17:00:00-03:00'),
+    inicioExibicao: emTornoDeHoje('2026-09-02T08:00:00-03:00'),
+    fimExibicao: emTornoDeHoje('2026-09-14T23:59:00-03:00'),
+    inicioEvento: emTornoDeHoje('2026-09-14T15:00:00-03:00'),
+    fimEvento: emTornoDeHoje('2026-09-14T17:00:00-03:00'),
     local: 'Bloco A — sala 05',
     segmentos: [
       { cursoSigla: null, serie: Serie.TERCEIRO, turno: Turno.TARDE },
@@ -393,7 +407,7 @@ async function main(): Promise<void> {
   console.log(`  alunos:       ${totalDeAlunos} (senha ${SENHA_ALUNOS})`);
   console.log(`  comunicados:  ${totalDeComunicados}, todos PUBLICADO`);
   console.log('  sobreposição intencional: Reunião de Pais x Palestra sobre');
-  console.log('  Vestibular, 14/09/2026 das 15h às 16h, 3º ano tarde.');
+  console.log('  Vestibular, daqui a sete dias, das 15h às 16h, 3º ano tarde.');
 }
 
 main()

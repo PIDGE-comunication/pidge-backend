@@ -760,8 +760,7 @@ estão nas §5.2.2, §5.8.3, §5.10.1, §5.11.1 e §6.5 da especificação.
    despublicado, é estender `retirar` para esses dois caminhos.
 4. **Os comunicados do seed são de setembro a novembro de 2026.** Numa base
    recém-semeada a rotina os arquiva em uma hora, e o mural do aluno fica
-   vazio. Para o front, o seed deveria gerar datas relativas a hoje — entra
-   na tarefa 13.
+   vazio. **Resolvido na tarefa 13**: as datas são relativas a hoje.
 
 ---
 
@@ -775,3 +774,15 @@ estão nas §5.2.2, §5.8.3, §5.10.1, §5.11.1 e §6.5 da especificação.
    uma instância.
 3. **Os pacotes de backup não são cifrados** e contêm dados pessoais de alunos.
 4. **`GET /saude` não tem limite de requisições** e faz um `SELECT 1` a cada uma.
+
+---
+
+## 20. Tarefa 13 (contrato): o que ficou
+
+1. **Data de entrada sem fuso é aceita** e lida no fuso do servidor
+   (`2026-09-14T13:00:00`). Em produção, UTC. O front manda sempre com `Z`;
+   recusar as outras é decisão a tomar.
+2. **Resposta de refresh perdida no caminho derruba o usuário.** O token antigo já
+   foi revogado, e a tentativa seguinte com ele revoga tudo. Uma tolerância de
+   alguns segundos resolveria; é mudança de regra de segurança, a decidir.
+3. **`@nestjs/swagger` está no 11**, junto do Nest 11. O 12 exige Nest 12.
