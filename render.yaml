@@ -1,0 +1,80 @@
+# Blueprint do Render: a API e o Postgres. O frontend fica na Vercel
+# (repositório pidge-frontend). Passo a passo em docs/implantacao-render.md.
+#
+# Região e nome não mudam depois de criados.
+
+databases:
+  - name: pidge-banco
+    databaseName: pidge
+    user: pidge
+    region: virginia
+    plan: 0.1c-256mb
+    postgresMajorVersion: '16'
+
+services:
+  - type: web
+    runtime: docker
+    name: pidge-api
+    region: virginia
+    # Pago de propósito: o plano free não tem disco nem pré-deploy, e dorme
+    # quando fica parado.
+    plan: 0.5c-512mb
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/saude
+    # Roda antes de cada deploy, numa máquina à parte. Se falhar, o deploy para
+    # e a versão anterior continua no ar.
+    preDeployCommand: prisma migrate deploy --schema /app/apps/api/prisma/schema.prisma
+    # Uma instância só: limite de login em memória, anexos em disco e a rotina
+    # de hora em hora supõem isso (docs/implantacao.md, seção 5). Com disco o
+    # Render também não deixa escalar.
+    numInstances: 1
+    disk:
+      name: anexos
+      mountPath: /var/lib/pidge/uploads
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pidge-banco
+          property: connectionString
+      # Gerado pelo Render: 256 bits aleatórios.
+      - key: JWT_SECRET
+        generateValue: true
+      # Endereço do frontend na Vercel, com https:// e sem barra no fim.
+      # O Render pede o valor ao criar o Blueprint.
+      - key: CORS_ORIGIN
+        sync: false
+      - key: UPLOADS_DIR
+        value: /var/lib/pidge/uploads
+      - key: API_PORT
+        value: '3333'
+      - key: PORT
+        value: '3333'
+      # A Vercel e o proxy do Render. Confira o IP no log depois de subir:
+      # docs/implantacao-render.md, passo 5.
+      - key: PROXIES_CONFIAVEIS
+        value: '2'
+      - key: JWT_EXPIRACAO_MINUTOS
+        value: '15'
+      - key: REFRESH_EXPIRACAO_DIAS
+        value: '7'
+      - key: REDEFINICAO_SENHA_EXPIRACAO_MINUTOS
+        value: '60'
+      - key: LOGIN_LIMITE_POR_IDENTIFICADOR
+        value: '5'
+      - key: LOGIN_LIMITE_POR_IP
+        value: '100'
+      - key: ROTINAS_HABILITADAS
+        value: 'true'
+      - key: ANEXO_ORFAO_HORAS
+        value: '24'
+      - key: RETENCAO_NOTIFICACAO_LIDA_DIAS
+        value: '180'
+      - key: RETENCAO_NOTIFICACAO_NAO_LIDA_DIAS
+        value: '365'
+      - key: RETENCAO_AUDITORIA_DIAS
+        value: '1825'
