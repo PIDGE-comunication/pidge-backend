@@ -131,7 +131,7 @@ describe('filtrarParticipantes', () => {
     turma: ADM1M,
   });
   const caio = participante({ nome: 'Caio' });
-  caio.aluno.matricula = '2026042';
+  caio.aluno.matricula = '20260042';
   const todos = [ana, bruno, caio];
 
   it('sem filtro devolve todos', () => {
@@ -155,7 +155,7 @@ describe('filtrarParticipantes', () => {
 
   it('busca ignora acento e caixa, e acha pela matrícula', () => {
     expect(filtrarParticipantes(todos, filtros({ busca: 'JULIA' }))).toEqual([ana]);
-    expect(filtrarParticipantes(todos, filtros({ busca: '026042' }))).toEqual([caio]);
+    expect(filtrarParticipantes(todos, filtros({ busca: '0260042' }))).toEqual([caio]);
   });
 
   it('aluno sem turma não casa com filtro de turma', () => {

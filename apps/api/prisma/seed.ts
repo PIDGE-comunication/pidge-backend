@@ -297,7 +297,8 @@ async function semearAlunos(cursos: Map<string, string>): Promise<number> {
       throw new Error(`Curso ${sigla} não foi semeado.`);
     }
 
-    const sequencial = String(indice + 1).padStart(3, '0');
+    // RM tem 8 dígitos: o ano e um sequencial de 4 (20260001).
+    const sequencial = String(indice + 1).padStart(4, '0');
     const matricula = `${ANO_LETIVO}${sequencial}`;
     const nome = `${PRIMEIROS_NOMES[indice % PRIMEIROS_NOMES.length]} ${
       SOBRENOMES[indice % SOBRENOMES.length]

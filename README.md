@@ -86,7 +86,7 @@ para o aluno — a escola é uma ETEC e não tem caixa postal para dar ao aluno.
 | `SUPER_ADMIN` | `super.admin@pidge.local` | `Pidge@2026` |
 | `ADMIN` | `admin@pidge.local` | `Pidge@2026` |
 | `GREMIO` | `gremio@pidge.local` | `Pidge@2026` |
-| `ALUNO` (30) | `2026001` … `2026030` | `Aluno@2026` |
+| `ALUNO` (30) | `20260001` … `20260030` | `Aluno@2026` |
 
 ## Estrutura
 

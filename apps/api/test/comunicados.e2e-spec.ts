@@ -62,13 +62,13 @@ describe('Comunicados (e2e)', () => {
     // Alvo: 3º ano tarde. Fora: 1º ano manhã. Mesmo curso.
     alunoAlvoId = await matricular(
       EMAIL_ALUNO_ALVO,
-      'ZZK9001',
+      '99995001',
       Serie.TERCEIRO,
       Turno.TARDE,
     );
     alunoForaId = await matricular(
       EMAIL_ALUNO_FORA,
-      'ZZK9002',
+      '99995002',
       Serie.PRIMEIRO,
       Turno.MANHA,
     );
@@ -986,7 +986,7 @@ describe('Comunicados (e2e)', () => {
           nome: 'E2E Aluno Tardio',
           email: 'e2e.com.aluno.tardio@pidge.test',
           papel: Papel.ALUNO,
-          matricula: 'ZZK9003',
+          matricula: '99995003',
           cursoId,
           serie: Serie.TERCEIRO,
           turno: Turno.TARDE,

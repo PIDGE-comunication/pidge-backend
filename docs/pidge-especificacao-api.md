@@ -13,6 +13,8 @@ Pidge (Plataforma Integrada de Divulgação e Gestão Escolar) é um sistema de 
 
 **O aluno entra pela matrícula, não por e-mail** (decidido em 17/08/2026). A escola é uma ETEC e não tem caixa postal para dar ao aluno; o e-mail do Centro Paula Souza também não é utilizável para envio. A matrícula é única na escola, acompanha a pessoa para sempre e mora em `Usuario`. O e-mail continua sendo o login da gestão e é opcional para o aluno.
 
+**A matrícula (RM) tem exatamente 8 dígitos, só números** — por exemplo, `20240018` (decidido em 04/12/2026). A API recusa qualquer outro formato no cadastro (`POST /usuarios`), na troca de credenciais (`PATCH /usuarios/:id/credenciais`) e em cada linha da importação. O login não confere o formato: uma matrícula fora dele só não encontra conta.
+
 ### 1.1 Papéis
 
 | Papel | Descrição |

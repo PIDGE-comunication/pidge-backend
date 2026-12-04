@@ -77,9 +77,9 @@ aluno. Os alunos do seed nascem sem e-mail, como os da escola.
 | `SUPER_ADMIN` | `super.admin@pidge.local` | `Pidge@2026` |
 | `ADMIN` | `admin@pidge.local` | `Pidge@2026` |
 | `GREMIO` | `gremio@pidge.local` | `Pidge@2026` |
-| `ALUNO` (30) | `2026001` … `2026030` | `Aluno@2026` |
+| `ALUNO` (30) | `20260001` … `20260030` | `Aluno@2026` |
 
-O aluno `2026001` nasce com `precisaTrocarSenha: true`, para exercitar o primeiro
+O aluno `20260001` nasce com `precisaTrocarSenha: true`, para exercitar o primeiro
 acesso. Os outros entram direto.
 
 O seed também cria 3 cursos (DS, ADM, ENF), o ano letivo 2026 como corrente e 6

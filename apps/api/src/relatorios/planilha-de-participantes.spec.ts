@@ -12,7 +12,7 @@ import {
 import type { Participante } from './tipos';
 
 const DISPENSADO: Participante = {
-  aluno: { id: 'a', nome: 'Ana Júlia', matricula: '0026001', ativo: true },
+  aluno: { id: 'a', nome: 'Ana Júlia', matricula: '00260001', ativo: true },
   turma: {
     codigo: 'DS3T',
     cursoId: 'c',
@@ -42,7 +42,7 @@ describe('linhasDaExportacao', () => {
   it('uma linha por participante, na ordem das colunas', () => {
     expect(linhasDaExportacao([DISPENSADO])).toEqual([
       [
-        '0026001',
+        '00260001',
         'Ana Júlia',
         'DS3T',
         'Dispensado',
@@ -105,7 +105,7 @@ describe('gerarXlsx', () => {
 
     expect(aba?.getRow(1).getCell(1).value).toBe('Matrícula');
     // Zero à esquerda preservado: matrícula é texto, não número.
-    expect(aba?.getRow(2).getCell(1).value).toBe('0026001');
+    expect(aba?.getRow(2).getCell(1).value).toBe('00260001');
     expect(aba?.getRow(2).getCell(8).value).toBe('Consulta médica; levo atestado.');
   });
 });

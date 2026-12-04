@@ -85,7 +85,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
   ): Promise<Aluno> {
     numero += 1;
     const email = `e2e.reg.aluno${numero}@pidge.test`;
-    const id = await criarUsuario(amb.prisma, email, Papel.ALUNO, `ZZT${numero}`);
+    const id = await criarUsuario(amb.prisma, email, Papel.ALUNO, `9999${numero}`);
     await amb.prisma.perfilAluno.create({
       data: { usuarioId: id, anoLetivo: ANO, cursoId: curso, serie, turno },
     });
@@ -222,7 +222,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
         .send({
           nome: 'E2E Aluno Novo',
           papel: Papel.ALUNO,
-          matricula: 'ZZT8100',
+          matricula: '99996100',
           cursoId,
           serie: Serie.TERCEIRO,
           turno: Turno.TARDE,
@@ -425,15 +425,15 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
   describe('PATCH /usuarios/:id/credenciais', () => {
     it('troca a matrícula do aluno: a nova entra, a antiga não', async () => {
       const aluno = await novoAluno();
-      const antiga = `ZZT${numero}`;
+      const antiga = `9999${numero}`;
 
       await como(tokenSa, 'patch', `${API}/usuarios/${aluno.id}/credenciais`)
-        .send({ matricula: 'ZZT8200' })
+        .send({ matricula: '99996200' })
         .expect(200);
 
       await request(amb.servidor)
         .post(`${API}/auth/login`)
-        .send({ identificador: 'ZZT8200', senha: SENHA_DE_TESTE })
+        .send({ identificador: '99996200', senha: SENHA_DE_TESTE })
         .expect(200);
       await request(amb.servidor)
         .post(`${API}/auth/login`)
@@ -454,7 +454,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
     it('gestão não fica sem e-mail nem ganha matrícula: CREDENCIAL_INCOMPATIVEL', async () => {
       const gestor = await criarUsuario(amb.prisma, 'e2e.reg.gestor@pidge.test', Papel.ADMIN);
 
-      for (const corpo of [{ email: null }, { matricula: 'ZZT8300' }]) {
+      for (const corpo of [{ email: null }, { matricula: '99996300' }]) {
         const { body } = await como(tokenSa, 'patch', `${API}/usuarios/${gestor}/credenciais`)
           .send(corpo)
           .expect(422);
@@ -467,7 +467,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
       const outro = await novoAluno();
 
       const { body } = await como(tokenSa, 'patch', `${API}/usuarios/${um.id}/credenciais`)
-        .send({ matricula: `ZZT${numero}` })
+        .send({ matricula: `9999${numero}` })
         .expect(409);
       expect(body).toMatchObject({ codigo: 'MATRICULA_EM_USO' });
       expect(outro.id).not.toBe(um.id);
@@ -515,7 +515,7 @@ describe('Regras pendentes da tarefa 11 (e2e)', () => {
         .send({
           nome: 'E2E Aluno Recusado',
           papel: Papel.ALUNO,
-          matricula: 'ZZT8400',
+          matricula: '99996400',
           cursoId: inativoId,
           serie: Serie.PRIMEIRO,
           turno: Turno.MANHA,

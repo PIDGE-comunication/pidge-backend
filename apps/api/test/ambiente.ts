@@ -87,6 +87,13 @@ export async function autenticar(
   return (resposta.body as { accessToken: string }).accessToken;
 }
 
+/**
+ * Matrícula que passa pela API precisa ter 8 dígitos (src/usuarios/matricula.ts),
+ * então não pode usar o prefixo ZZ. "9999" seria o ano 9999: nenhuma RM real
+ * começa assim, e a limpeza acha a conta por ele.
+ */
+export const PREFIXO_DE_MATRICULA_DE_TESTE = '9999';
+
 /** Chame antes de apagar as contas de teste: depois não há como achar os logs. */
 export async function limparFalhasDeLogin(prisma: PrismaService): Promise<void> {
   // LOGIN_FALHOU tem ator nulo: só se acha pela conta que foi alvo.
@@ -96,6 +103,7 @@ export async function limparFalhasDeLogin(prisma: PrismaService): Promise<void> 
         { email: { contains: SUFIXO_DE_TESTE } },
         { nome: { startsWith: 'E2E ' } },
         { matricula: { startsWith: 'ZZ' } },
+        { matricula: { startsWith: PREFIXO_DE_MATRICULA_DE_TESTE } },
       ],
     },
     select: { id: true },
@@ -135,6 +143,7 @@ export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
           { email: { contains: SUFIXO_DE_TESTE } },
           { nome: { startsWith: 'E2E ' } },
           { matricula: { startsWith: 'ZZ' } },
+          { matricula: { startsWith: PREFIXO_DE_MATRICULA_DE_TESTE } },
         ],
       },
     },
@@ -152,6 +161,7 @@ export async function limparDadosDeTeste(prisma: PrismaService): Promise<void> {
         { nome: { startsWith: 'E2E ' } },
         // Aluno de teste pode não ter e-mail: o login dele é a matrícula.
         { matricula: { startsWith: 'ZZ' } },
+        { matricula: { startsWith: PREFIXO_DE_MATRICULA_DE_TESTE } },
       ],
     },
   });

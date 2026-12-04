@@ -30,7 +30,7 @@ const ALUNO: UsuarioAutenticado = {
   id: 'uuid-aluno',
   nome: 'Aluno',
   email: null,
-  matricula: '2026001',
+  matricula: '20260001',
   papel: Papel.ALUNO,
   precisaTrocarSenha: false,
 };

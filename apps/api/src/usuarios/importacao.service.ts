@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Papel, Serie, Turno } from '@prisma/client';
 
 import { ANO_LETIVO_MAXIMO, ANO_LETIVO_MINIMO } from './dto/usuario.dto';
+import { FORMATO_DA_MATRICULA, MENSAGEM_DA_MATRICULA } from './matricula';
 import {
   LinhaBruta,
   PlanilhaInvalida as FalhaDeLeitura,
@@ -113,8 +114,8 @@ export class ImportacaoService {
   gerarModelo(): string {
     const cabecalho = 'nome,email,papel,matricula,curso,serie,turno,anoLetivo';
     const exemplos = [
-      'Ana Silva,ana.silva@escola.exemplo,ALUNO,2026101,DS,PRIMEIRO,MANHA,2026',
-      'Bruno Souza,bruno.souza@escola.exemplo,ALUNO,2026102,ADM,TERCEIRO,TARDE,2026',
+      'Ana Silva,ana.silva@escola.exemplo,ALUNO,20260101,DS,PRIMEIRO,MANHA,2026',
+      'Bruno Souza,bruno.souza@escola.exemplo,ALUNO,20260102,ADM,TERCEIRO,TARDE,2026',
       'Carla Dias,carla.dias@escola.exemplo,ADMIN,,,,,',
     ];
 
@@ -554,6 +555,10 @@ export class ImportacaoService {
     }
 
     const matricula = this.obrigatorio(bruta, 'matricula');
+    if (!FORMATO_DA_MATRICULA.test(matricula)) {
+      throw new Error(`Matrícula inválida: "${matricula}". ${MENSAGEM_DA_MATRICULA}`);
+    }
+
     const sigla = this.obrigatorio(bruta, 'curso').toUpperCase();
     const cursoId = cursos.get(sigla);
 

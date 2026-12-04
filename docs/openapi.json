@@ -4865,8 +4865,7 @@
             ]
           },
           "matricula": {
-            "type": "string",
-            "maxLength": 30
+            "type": "string"
           },
           "cursoId": {
             "type": "string",
@@ -5025,8 +5024,7 @@
             "format": "email"
           },
           "matricula": {
-            "type": "string",
-            "maxLength": 30
+            "type": "string"
           }
         }
       },

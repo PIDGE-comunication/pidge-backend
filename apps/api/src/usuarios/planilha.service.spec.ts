@@ -62,12 +62,12 @@ describe('PlanilhaService — CSV', () => {
   it('normaliza o cabeçalho com acento', async () => {
     const linhas = await servico.ler(
       'alunos.csv',
-      csv('Nome,Matrícula,Ano Letivo\nAna,2026001,2026'),
+      csv('Nome,Matrícula,Ano Letivo\nAna,20260001,2026'),
     );
 
     expect(linhas[0]).toEqual({
       nome: 'Ana',
-      matricula: '2026001',
+      matricula: '20260001',
       anoletivo: '2026',
     });
   });

@@ -9,11 +9,14 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
+
+import { FORMATO_DA_MATRICULA, MENSAGEM_DA_MATRICULA } from '../matricula';
 
 /** Faixa defensiva para o ano letivo — pega dedo trocado, não regra de negócio. */
 export const ANO_LETIVO_MINIMO = 2000;
@@ -31,7 +34,7 @@ class DadosDeAluno {
   @Transform(aparar)
   @IsString()
   @IsNotEmpty({ message: 'A matrícula é obrigatória para alunos.' })
-  @MaxLength(30)
+  @Matches(FORMATO_DA_MATRICULA, { message: MENSAGEM_DA_MATRICULA })
   matricula?: string;
 
   @ValidateIf((dto: { papel: Papel }) => dto.papel === Papel.ALUNO)
@@ -129,7 +132,7 @@ export class AtualizarCredenciaisDto {
   @Transform(aparar)
   @IsString({ message: 'Informe o e-mail, a matrícula ou os dois.' })
   @IsNotEmpty({ message: 'A matrícula não pode ser vazia.' })
-  @MaxLength(30)
+  @Matches(FORMATO_DA_MATRICULA, { message: MENSAGEM_DA_MATRICULA })
   matricula?: string;
 }
 

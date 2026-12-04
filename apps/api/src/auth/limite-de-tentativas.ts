@@ -15,8 +15,8 @@ const PADRAO_POR_IDENTIFICADOR = 5;
 const PADRAO_POR_IP = 100;
 
 /**
- * "Este IP tentando esta conta". O identificador é normalizado — `2026001`,
- * ` 2026001 ` e `ADMIN@x` / `admin@x` são a mesma conta — para o limite não ser
+ * "Este IP tentando esta conta". O identificador é normalizado — `20260001`,
+ * ` 20260001 ` e `ADMIN@x` / `admin@x` são a mesma conta — para o limite não ser
  * contornado trocando caixa ou espaço.
  */
 export function chavePorIdentificador(requisicao: {
