@@ -205,10 +205,10 @@ describe('AuthService.login', () => {
       }),
     );
 
-    await servico.login({ identificador: '2026001', senha: 'certa' }, {});
+    await servico.login({ identificador: '20260001', senha: 'certa' }, {});
     expect(prisma.usuario.findFirst).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { matricula: '2026001', deletadoEm: null },
+        where: { matricula: '20260001', deletadoEm: null },
       }),
     );
   });

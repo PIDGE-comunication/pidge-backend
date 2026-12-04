@@ -112,10 +112,10 @@ describe('Usuários (e2e)', () => {
     });
 
     it('busca por nome, e-mail ou matrícula', async () => {
-      const { body } = await comoSa().query({ busca: '2026002' }).expect(200);
+      const { body } = await comoSa().query({ busca: '20260002' }).expect(200);
 
       expect(body.meta.total).toBe(1);
-      expect(body.dados[0].matricula).toBe('2026002');
+      expect(body.dados[0].matricula).toBe('20260002');
     });
 
     it('traz só a enturmação mais recente de cada aluno', async () => {
@@ -156,6 +156,28 @@ describe('Usuários (e2e)', () => {
       expect(login.body.trocaSenhaObrigatoria).toBe(true);
     });
 
+    it('recusa matrícula que não tem exatamente 8 dígitos', async () => {
+      for (const matricula of ['2026001', '202600001', '2026A001']) {
+        const { body } = await request(amb.servidor)
+          .post(BASE)
+          .set('Authorization', `Bearer ${tokenSa}`)
+          .send({
+            nome: 'E2E Aluno RM Errado',
+            papel: Papel.ALUNO,
+            matricula,
+            cursoId,
+            serie: Serie.PRIMEIRO,
+            turno: Turno.MANHA,
+            anoLetivo: ANO,
+          })
+          .expect(400);
+
+        expect(body.detalhes.campos.matricula).toEqual([
+          'A matrícula (RM) tem 8 dígitos, só números. Ex.: 20240018.',
+        ]);
+      }
+    });
+
     it('cria aluno com matrícula na conta e enturmação no ano', async () => {
       const { body } = await request(amb.servidor)
         .post(BASE)
@@ -164,7 +186,7 @@ describe('Usuários (e2e)', () => {
           nome: 'E2E Aluno',
           email: 'e2e.novo.aluno@pidge.test',
           papel: Papel.ALUNO,
-          matricula: 'ZZ7001',
+          matricula: '99997001',
           cursoId,
           serie: Serie.SEGUNDO,
           turno: Turno.TARDE,
@@ -172,7 +194,7 @@ describe('Usuários (e2e)', () => {
         })
         .expect(201);
 
-      expect(body.usuario.matricula).toBe('ZZ7001');
+      expect(body.usuario.matricula).toBe('99997001');
       expect(body.usuario.perfisAluno).toHaveLength(1);
       expect(body.usuario.perfisAluno[0]).toMatchObject({
         anoLetivo: ANO,
@@ -189,7 +211,7 @@ describe('Usuários (e2e)', () => {
         .send({
           nome: 'E2E Aluno Sem Email',
           papel: Papel.ALUNO,
-          matricula: 'ZZ7003',
+          matricula: '99997003',
           cursoId,
           serie: Serie.PRIMEIRO,
           turno: Turno.MANHA,
@@ -198,11 +220,11 @@ describe('Usuários (e2e)', () => {
         .expect(201);
 
       expect(body.usuario.email).toBeNull();
-      expect(body.usuario.matricula).toBe('ZZ7003');
+      expect(body.usuario.matricula).toBe('99997003');
 
       const login = await request(amb.servidor)
         .post('/api/v1/auth/login')
-        .send({ identificador: 'ZZ7003', senha: body.senhaProvisoria })
+        .send({ identificador: '99997003', senha: body.senhaProvisoria })
         .expect(200);
 
       expect(login.body.usuario.nome).toBe('E2E Aluno Sem Email');
@@ -253,7 +275,7 @@ describe('Usuários (e2e)', () => {
           nome: 'E2E Matricula Repetida',
           email: 'e2e.matricula@pidge.test',
           papel: Papel.ALUNO,
-          matricula: '2026002',
+          matricula: '20260002',
           cursoId,
           serie: Serie.PRIMEIRO,
           turno: Turno.MANHA,
@@ -272,7 +294,7 @@ describe('Usuários (e2e)', () => {
           nome: 'E2E Curso Errado',
           email: 'e2e.curso.errado@pidge.test',
           papel: Papel.ALUNO,
-          matricula: 'ZZ7002',
+          matricula: '99997002',
           cursoId: '00000000-0000-4000-8000-000000000000',
           serie: Serie.PRIMEIRO,
           turno: Turno.MANHA,
@@ -319,6 +341,23 @@ describe('Usuários (e2e)', () => {
 
       expect(body.usuario.email).toBe('e2e.credenciais.novo@pidge.test');
       expect(body.sessoesEncerradas).toBe(1);
+    });
+
+    it('recusa matrícula nova fora do formato de 8 dígitos', async () => {
+      const id = await criarUsuario(
+        amb.prisma,
+        'e2e.credenciais.rm@pidge.test',
+        Papel.ALUNO,
+        '99997010',
+      );
+
+      const { body } = await request(amb.servidor)
+        .patch(`${BASE}/${id}/credenciais`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .send({ matricula: '9999701' })
+        .expect(400);
+
+      expect(body.detalhes.campos.matricula).toBeDefined();
     });
   });
 
@@ -468,6 +507,11 @@ describe('Usuários (e2e)', () => {
       expect(resposta.text.split('\n')[0]).toBe(
         'nome,email,papel,matricula,curso,serie,turno,anoLetivo',
       );
+      // Os exemplos do modelo também seguem o formato da RM.
+      for (const linha of resposta.text.split('\n').slice(1)) {
+        const matricula = linha.split(',')[3];
+        if (matricula !== '') expect(matricula).toMatch(/^\d{8}$/);
+      }
     });
   });
 
@@ -494,8 +538,8 @@ describe('Usuários (e2e)', () => {
     it('importa um CSV válido', async () => {
       const csv = [
         cabecalho,
-        `E2E Import Um,e2e.import1@pidge.test,ALUNO,ZZ8001,ZZU,PRIMEIRO,MANHA,${ANO}`,
-        `E2E Import Dois,e2e.import2@pidge.test,ALUNO,ZZ8002,ZZU,SEGUNDO,TARDE,${ANO}`,
+        `E2E Import Um,e2e.import1@pidge.test,ALUNO,99998001,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Import Dois,e2e.import2@pidge.test,ALUNO,99998002,ZZU,SEGUNDO,TARDE,${ANO}`,
         'E2E Import Gestor,e2e.import3@pidge.test,ADMIN,,,,,',
       ].join('\n');
 
@@ -517,13 +561,13 @@ describe('Usuários (e2e)', () => {
         include: { perfisAluno: true },
       });
       expect(criado.precisaTrocarSenha).toBe(true);
-      expect(criado.matricula).toBe('ZZ8001');
+      expect(criado.matricula).toBe('99998001');
     });
 
     it('é idempotente: reimportar conta como ignorado', async () => {
       const csv = [
         cabecalho,
-        `E2E Import Rep,e2e.rep@pidge.test,ALUNO,ZZ8010,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Import Rep,e2e.rep@pidge.test,ALUNO,99998010,ZZU,PRIMEIRO,MANHA,${ANO}`,
       ].join('\n');
 
       await request(amb.servidor)
@@ -549,7 +593,7 @@ describe('Usuários (e2e)', () => {
     it('vira o ano letivo: mesma pessoa, matrícula nova', async () => {
       const em2026 = [
         cabecalho,
-        `E2E Virada,e2e.virada@pidge.test,ALUNO,ZZ8100,ZZU,PRIMEIRO,MANHA,2026`,
+        `E2E Virada,e2e.virada@pidge.test,ALUNO,99998100,ZZU,PRIMEIRO,MANHA,2026`,
       ].join('\n');
 
       const primeira = await request(amb.servidor)
@@ -563,7 +607,7 @@ describe('Usuários (e2e)', () => {
       // 2027: um sobe de série, e é a mesma conta.
       const em2027 = [
         cabecalho,
-        `E2E Virada,e2e.virada@pidge.test,ALUNO,ZZ8100,ZZU,SEGUNDO,MANHA,2027`,
+        `E2E Virada,e2e.virada@pidge.test,ALUNO,99998100,ZZU,SEGUNDO,MANHA,2027`,
       ].join('\n');
 
       const segunda = await request(amb.servidor)
@@ -590,14 +634,14 @@ describe('Usuários (e2e)', () => {
         [2027, Serie.SEGUNDO],
       ]);
       // A matrícula acompanha a pessoa, não o ano — por isso mora na conta.
-      expect(usuario.matricula).toBe('ZZ8100');
+      expect(usuario.matricula).toBe('99998100');
     });
 
     it('repetência: mesma série no ano seguinte', async () => {
       const base = (ano: number, serie: string): string =>
         [
           cabecalho,
-          `E2E Repete,e2e.repete@pidge.test,ALUNO,ZZ8110,ZZU,${serie},TARDE,${ano}`,
+          `E2E Repete,e2e.repete@pidge.test,ALUNO,99998110,ZZU,${serie},TARDE,${ano}`,
         ].join('\n');
 
       await request(amb.servidor)
@@ -628,7 +672,7 @@ describe('Usuários (e2e)', () => {
     it('gestor que já existe é ignorado, sem trocar papel', async () => {
       const csv = [
         cabecalho,
-        `E2E Outro Nome,${EMAIL_ADMIN},ALUNO,ZZ8120,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Outro Nome,${EMAIL_ADMIN},ALUNO,99998120,ZZU,PRIMEIRO,MANHA,${ANO}`,
       ].join('\n');
 
       const { body } = await request(amb.servidor)
@@ -648,9 +692,9 @@ describe('Usuários (e2e)', () => {
     it('reporta erro por linha e importa o resto', async () => {
       const csv = [
         cabecalho,
-        `E2E Bom,e2e.bom@pidge.test,ALUNO,ZZ8020,ZZU,PRIMEIRO,MANHA,${ANO}`,
-        `E2E Curso Errado,e2e.ruim1@pidge.test,ALUNO,ZZ8021,NAOEXISTE,PRIMEIRO,MANHA,${ANO}`,
-        `E2E Serie Errada,e2e.ruim2@pidge.test,ALUNO,ZZ8022,ZZU,QUARTO,MANHA,${ANO}`,
+        `E2E Bom,e2e.bom@pidge.test,ALUNO,99998020,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Curso Errado,e2e.ruim1@pidge.test,ALUNO,99998021,NAOEXISTE,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Serie Errada,e2e.ruim2@pidge.test,ALUNO,99998022,ZZU,QUARTO,MANHA,${ANO}`,
         `E2E Gestor Sem Email,,ADMIN,,,,,`,
       ].join('\n');
 
@@ -670,10 +714,36 @@ describe('Usuários (e2e)', () => {
       expect(body.erros[2].motivo).toContain('email');
     });
 
+    it('linha com matrícula fora do formato vira erro e não cria a conta', async () => {
+      const csv = [
+        cabecalho,
+        `E2E RM Curto,e2e.rm.curto@pidge.test,ALUNO,9999805,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E RM Certo,e2e.rm.certo@pidge.test,ALUNO,99998051,ZZU,PRIMEIRO,MANHA,${ANO}`,
+      ].join('\n');
+
+      const { body } = await request(amb.servidor)
+        .post(`${BASE}/importar`)
+        .set('Authorization', `Bearer ${tokenSa}`)
+        .attach('arquivo', Buffer.from(csv), 'alunos.csv')
+        .expect(201);
+
+      expect(body.criados).toBe(1);
+      expect(body.erros).toEqual([
+        {
+          linha: 2,
+          motivo:
+            'Matrícula inválida: "9999805". A matrícula (RM) tem 8 dígitos, só números. Ex.: 20240018.',
+        },
+      ]);
+      expect(
+        await amb.prisma.usuario.findUnique({ where: { matricula: '9999805' } }),
+      ).toBeNull();
+    });
+
     it('importa aluno sem e-mail: o login dele é a matrícula', async () => {
       const csv = [
         cabecalho,
-        `E2E Sem Email,,ALUNO,ZZ8023,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Sem Email,,ALUNO,99998023,ZZU,PRIMEIRO,MANHA,${ANO}`,
       ].join('\n');
 
       const { body } = await request(amb.servidor)
@@ -685,7 +755,7 @@ describe('Usuários (e2e)', () => {
       expect(body).toMatchObject({ criados: 1, erros: [] });
 
       const criado = await amb.prisma.usuario.findUniqueOrThrow({
-        where: { matricula: 'ZZ8023' },
+        where: { matricula: '99998023' },
       });
       expect(criado.email).toBeNull();
     });
@@ -693,8 +763,8 @@ describe('Usuários (e2e)', () => {
     it('e-mail já usado por outra matrícula vira erro de linha', async () => {
       const csv = [
         cabecalho,
-        `E2E Dup A,e2e.dup@pidge.test,ALUNO,ZZ8030,ZZU,PRIMEIRO,MANHA,${ANO}`,
-        `E2E Dup B,e2e.dup@pidge.test,ALUNO,ZZ8031,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Dup A,e2e.dup@pidge.test,ALUNO,99998030,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Dup B,e2e.dup@pidge.test,ALUNO,99998031,ZZU,PRIMEIRO,MANHA,${ANO}`,
       ].join('\n');
 
       const { body } = await request(amb.servidor)
@@ -706,14 +776,14 @@ describe('Usuários (e2e)', () => {
       expect(body.criados).toBe(1);
       expect(body.erros).toHaveLength(1);
       expect(body.erros[0]).toMatchObject({ linha: 3 });
-      expect(body.erros[0].motivo).toContain('ZZ8030');
+      expect(body.erros[0].motivo).toContain('99998030');
     });
 
     it('a mesma matrícula duas vezes no arquivo é ignorada na segunda', async () => {
       const csv = [
         cabecalho,
-        `E2E Mesma A,,ALUNO,ZZ8035,ZZU,PRIMEIRO,MANHA,${ANO}`,
-        `E2E Mesma B,,ALUNO,ZZ8035,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Mesma A,,ALUNO,99998035,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Mesma B,,ALUNO,99998035,ZZU,PRIMEIRO,MANHA,${ANO}`,
       ].join('\n');
 
       const { body } = await request(amb.servidor)
@@ -733,7 +803,7 @@ describe('Usuários (e2e)', () => {
         'E2E Xlsx',
         'e2e.xlsx@pidge.test',
         'ALUNO',
-        'ZZ8040',
+        '99998040',
         'ZZU',
         'TERCEIRO',
         'MANHA',
@@ -781,7 +851,7 @@ describe('Usuários (e2e)', () => {
     it('a importação gera pendência, e resetar-senha a fecha', async () => {
       const csv = [
         'nome,email,papel,matricula,curso,serie,turno,anoLetivo',
-        `E2E Fila Import,e2e.fila.import@pidge.test,ALUNO,ZZ8200,ZZU,PRIMEIRO,MANHA,${ANO}`,
+        `E2E Fila Import,e2e.fila.import@pidge.test,ALUNO,99998200,ZZU,PRIMEIRO,MANHA,${ANO}`,
       ].join('\n');
 
       await request(amb.servidor)
