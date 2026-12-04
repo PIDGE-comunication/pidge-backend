@@ -40,7 +40,7 @@ describe('Produção (e2e)', () => {
 
   // Aplicação nova por teste: o contador do limite vive na memória dela.
   beforeEach(async () => {
-    ({ app, prisma, servidor } = await subirAplicacao());
+    ({ app, prisma, servidor } = await subirAplicacao(VARIAVEIS));
     await limpar();
     await criarUsuario(prisma, EMAIL, Papel.ADMIN);
   });
