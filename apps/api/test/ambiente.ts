@@ -21,15 +21,33 @@ export interface Ambiente {
   servidor: App;
 }
 
-/** Sobe a aplicação com a mesma configuração do main.ts. */
-export async function subirAplicacao(): Promise<Ambiente> {
-  // A rotina de hora em hora arquivaria e apagaria dados no meio de um suite.
-  // Quem testa a manutenção chama `ManutencaoService.executar()` direto.
-  process.env.ROTINAS_HABILITADAS = 'false';
-  // Os suites fazem dezenas de logins por minuto do mesmo IP. Quem testa o
-  // limite (429) define valores baixos antes de subir a aplicação.
-  process.env.LOGIN_LIMITE_POR_IDENTIFICADOR ??= '1000';
-  process.env.LOGIN_LIMITE_POR_IP ??= '100000';
+/**
+ * Variáveis com que toda aplicação de teste sobe.
+ *
+ * - A rotina de hora em hora arquivaria e apagaria dados no meio de um suite.
+ *   Quem testa a manutenção chama `ManutencaoService.executar()` direto.
+ * - Os suites fazem dezenas de logins por minuto da mesma conta e do mesmo IP.
+ *
+ * Precisam ser gravadas sempre, não só quando faltam: o `import` do AppModule
+ * já roda o `ConfigModule.forRoot`, que copia o `.env` para o `process.env`.
+ * Com `??=`, o limite do `.env` (5 por conta) vencia e o auth tomava 429.
+ */
+const VARIAVEIS_DE_TESTE: Record<string, string> = {
+  ROTINAS_HABILITADAS: 'false',
+  LOGIN_LIMITE_POR_IDENTIFICADOR: '1000',
+  LOGIN_LIMITE_POR_IP: '100000',
+};
+
+/**
+ * Sobe a aplicação com a mesma configuração do main.ts.
+ *
+ * `variaveis` sobrepõe as de teste: é como quem testa o limite (429) sobe com
+ * valores baixos.
+ */
+export async function subirAplicacao(
+  variaveis: Record<string, string> = {},
+): Promise<Ambiente> {
+  Object.assign(process.env, VARIAVEIS_DE_TESTE, variaveis);
 
   const modulo = await Test.createTestingModule({
     imports: [AppModule],
