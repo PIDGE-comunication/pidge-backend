@@ -10,6 +10,10 @@ navegador ──> Vercel (Next.js) ──/api/*──> Render (API) ──> Rend
                                                 └──> disco: anexos
 ```
 
+O caminho das seções 1 a 3 usa o `render.yaml`, com planos pagos (disco para os
+anexos, pré-deploy e banco do Render). O que está no ar hoje, sem cartão de
+crédito, é o da seção [Plano gratuito](#plano-gratuito-render--neon--vercel).
+
 ## 1. API e banco no Render
 
 1. No painel do Render: **New → Blueprint**, escolha o repositório
@@ -96,3 +100,37 @@ Se aparecer um IP da Vercel ou do Render em vez do seu, ajuste
 - **Endereço direto do Render.** A API também responde no endereço
   `onrender.com`, sem passar pela Vercel. Quem chama por ali pode mandar um
   `X-Forwarded-For` inventado e escapar do limite de login por IP.
+
+## Plano gratuito (Render + Neon + Vercel)
+
+É como o PIDGE está no ar: <https://pidge-ecru.vercel.app>. Nenhum dos três
+pede cartão. O `render.yaml` não é usado; o serviço é criado à mão.
+
+1. **Banco no Neon** (neon.com): projeto em AWS `us-east-1`. Copie a
+   connection string **sem** *Connection pooling* (as migrations do Prisma
+   precisam da conexão direta), terminando em `?sslmode=require`.
+2. **Tabelas**, da sua máquina, com Docker, na raiz deste repositório:
+
+   ```bash
+   docker build --target ferramentas -t pidge-ferramentas .
+   docker run --rm -e DATABASE_URL='<URL do Neon>' pidge-ferramentas pnpm exec prisma migrate deploy
+   ```
+
+3. **API no Render:** **New → Web Service**, repositório `pidge-backend`,
+   branch `main`, linguagem Docker, instância **Free**, Health Check Path
+   `/api/v1/saude`. Variáveis: `NODE_ENV=production`, `DATABASE_URL` (Neon),
+   `JWT_SECRET` (aleatório, 32+ caracteres), `CORS_ORIGIN` (endereço da
+   Vercel), `UPLOADS_DIR=/var/lib/pidge/uploads`, `API_PORT=3333`,
+   `PORT=3333`, `PROXIES_CONFIAVEIS=2`.
+4. **Frontend na Vercel:** como na seção 2.
+5. **Primeiro Super Admin:** como na seção 3, com a URL do Neon.
+
+O que o plano gratuito cobra:
+
+- **Migrations à mão.** Não há pré-deploy: quando um merge trouxer migration
+  nova, rode o passo 2 **antes** do merge.
+- **Anexos temporários.** Sem disco persistente, um deploy ou reinício apaga
+  os arquivos enviados (o registro no banco fica, e o download falha).
+- **Hibernação.** A API dorme sem uso e o primeiro acesso leva cerca de 1
+  minuto. Enquanto dorme, a rotina de hora em hora não roda; ela recupera o
+  atraso na primeira execução depois de acordar.

@@ -5,7 +5,7 @@
 
 | | |
 |---|---|
-| 🌐 **Aplicação online** | ⚠️ PREENCHER — `https://SEU-DOMINIO` |
+| 🌐 **Aplicação online** | **https://pidge-ecru.vercel.app** |
 | 💻 **Repositório da API** | https://github.com/PIDGE-comunication/pidge-backend |
 | 🖥️ **Repositório do frontend** | https://github.com/PIDGE-comunication/pidge-frontend |
 | 📰 **Página de apresentação** | https://pidge-comunication.github.io/landing-page/ |
@@ -209,63 +209,78 @@ a serviços de IA.
 
 | | |
 |---|---|
-| **Link** | ⚠️ PREENCHER — `https://SEU-DOMINIO` |
-| **Verificação de saúde** | `https://SEU-DOMINIO/api/v1/saude` → `{"status":"OK","banco":true}` |
+| **Link** | **https://pidge-ecru.vercel.app** |
+| **Verificação de saúde** | `https://pidge-ecru.vercel.app/api/v1/saude` → `{"status":"OK","banco":true}` |
 
 **Contas para avaliação:** as credenciais de cada papel (Super Admin, Admin,
 Grêmio e Aluno) foram **enviadas junto com a entrega da atividade** e não ficam
 neste README. O repositório é público, e uma senha publicada aqui daria acesso
 ao sistema a qualquer pessoa.
 
+> ⏳ **Primeiro acesso pode demorar cerca de 1 minuto.** A API e o banco estão
+> em planos gratuitos, que hibernam quando ficam sem uso. Depois que acordam,
+> as respostas são imediatas.
+
 Para rodar localmente, use as contas do seed
 ([seção 9](#contas-do-seed-só-desenvolvimento)).
 
 ### 7.2 Plataforma de hospedagem (deploy)
 
-**Servidor virtual privado (VPS) Linux** — provedor: ⚠️ PREENCHER. A aplicação
-roda em contêineres **Docker**, orquestrados por **Docker Compose**
-([`docker-compose.producao.yml`](docker-compose.producao.yml)). O passo a
-passo completo está em [`docs/implantacao.md`](docs/implantacao.md).
+| Parte | Serviço | Plano |
+|---|---|---|
+| Frontend (interface web) | **Vercel** | Hobby (gratuito) |
+| API (backend) | **Render**, Web Service com Docker | Free |
+| Banco de dados | **Neon**, PostgreSQL gerenciado (AWS `us-east-1`) | Free |
+
+O deploy é contínuo: cada merge na branch `main` do GitHub publica sozinho, na
+Vercel (frontend) e no Render (API). No plano gratuito o Render não roda
+comando antes do deploy, então as migrações do banco são aplicadas à parte,
+antes do merge que as traz.
+
+O passo a passo está em [`docs/implantacao-render.md`](docs/implantacao-render.md),
+seção "Plano gratuito". O da VPS, em [`docs/implantacao.md`](docs/implantacao.md).
 
 ### 7.3 Tecnologias e linguagens da implementação
 
 - **TypeScript** — API (NestJS) e frontend (Next.js/React)
 - **SQL / PostgreSQL** — banco de dados e consultas de conflito
 - **CSS** (CSS Modules + Tailwind CSS) — interface
-- **Shell script** — backup e restauração
-- **Dockerfile / YAML** — imagens e orquestração
+- **Shell script** — partida do contêiner, backup e restauração
+- **Dockerfile / YAML** — imagem da API, `render.yaml` e Docker Compose
 
 ### 7.4 Ambiente de execução e infraestrutura
 
 ```mermaid
 flowchart LR
-    U[Navegador] -->|HTTPS 443| C[Caddy 2<br/>HTTPS automático]
-    C -->|/api/*| A[API NestJS<br/>Node.js 24]
-    C -->|demais rotas| W[Frontend Next.js<br/>Node.js 24]
-    A --> P[(PostgreSQL 16)]
-    A --> F[(Anexos em disco)]
-    B[Backup diário<br/>cron] -.-> P
-    B -.-> F
+    U[Navegador] -->|HTTPS| V[Vercel<br/>Frontend Next.js]
+    V -->|/api/* repassado| R[Render<br/>API NestJS em Docker<br/>Node.js 24]
+    R -->|SSL| N[(Neon<br/>PostgreSQL)]
+    R --> F[(Anexos em disco)]
 ```
 
-| Contêiner | Imagem | Papel |
-|---|---|---|
-| `caddy` | `caddy:2-alpine` | Único ponto de entrada (portas 80/443). Emite o certificado HTTPS e separa `/api` (API) do resto (frontend) no mesmo domínio. |
-| `web` | `node:24-bookworm-slim` | Frontend Next.js em modo *standalone* |
-| `api` | `node:24-bookworm-slim` | API NestJS. Também roda a rotina de manutenção de hora em hora. |
-| `migracao` | `node:24-bookworm-slim` | Aplica as migrações a cada implantação. A API só sobe se elas passarem. |
-| `postgres` | `postgres:16-alpine` | Banco de dados, em volume persistente |
-| `backup` | `postgres:16-alpine` | Sob demanda e agendado no cron: banco + anexos num só pacote |
-
-Só o Caddy expõe portas. Banco, API e frontend ficam na rede interna do Docker.
+- **Frontend:** Next.js na infraestrutura da Vercel. As chamadas a `/api` são
+  repassadas pela própria Vercel para a API no Render, então o navegador só
+  fala com um endereço e o cookie de sessão (HttpOnly, Secure, SameSite) fica
+  restrito ao site.
+- **API:** contêiner **Docker** (`node:24-bookworm-slim`, Node.js 24) no
+  Render, numa instância só, com verificação de saúde em `/api/v1/saude`. A
+  mesma API roda a rotina de manutenção de hora em hora (fim da exibição dos
+  comunicados, limpeza e retenção).
+- **Banco:** PostgreSQL no Neon, com conexão cifrada (SSL). A estrutura é
+  versionada pelas migrações do Prisma.
+- **Anexos:** gravados no disco do contêiner da API. No plano gratuito do
+  Render esse disco **não é persistente**: um novo deploy ou reinício apaga os
+  arquivos (o registro no banco fica). Para uso contínuo, o Render pago com
+  disco persistente resolve, sem mudar código.
+- **Alternativa:** o projeto também sobe inteiro numa VPS com Docker Compose e
+  Caddy (HTTPS automático), com backup diário de banco e anexos.
 
 ### 7.5 Serviços externos e integrações
 
-- **Domínio e DNS** apontando para a VPS: ⚠️ PREENCHER (domínio usado).
-- **Let's Encrypt:** certificado HTTPS gratuito, emitido e renovado
-  automaticamente pelo Caddy.
-- **GitHub:** hospedagem do código-fonte e da página de apresentação (GitHub
-  Pages).
+- **Vercel, Render e Neon:** hospedagem do frontend, da API e do banco, nos
+  planos gratuitos.
+- **GitHub:** código-fonte, deploy automático a cada merge na `main` e página
+  de apresentação (GitHub Pages).
 - **Google Fonts:** a fonte Playfair Display é baixada no *build* e servida
   pela própria aplicação, sem depender do Google em tempo de execução.
 
