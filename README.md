@@ -388,8 +388,12 @@ Os e2e rodam em série (`maxWorkers: 1`) porque compartilham o banco.
 
 ### Produção
 
-VPS com Docker Compose e Caddy. O passo a passo, com backup e restauração, está
-em [`docs/implantacao.md`](docs/implantacao.md).
+Dois caminhos:
+
+- **VPS** com Docker Compose e Caddy. O passo a passo, com backup e
+  restauração, está em [`docs/implantacao.md`](docs/implantacao.md).
+- **Render** (API e Postgres, pelo `render.yaml`) com o frontend na **Vercel**:
+  [`docs/implantacao-render.md`](docs/implantacao-render.md).
 
 ### Anexos
 

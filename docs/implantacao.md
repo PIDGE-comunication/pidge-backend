@@ -4,6 +4,8 @@ VPS Linux com Docker Compose: frontend, API, Postgres e Caddy (HTTPS
 automático), tudo no mesmo domínio. Só o Caddy publica porta: `/api` vai para a
 API e o resto para o frontend.
 
+Para a API no Render e o frontend na Vercel, veja `docs/implantacao-render.md`.
+
 ## 1. Preparar
 
 1. Instale Docker com o plugin Compose (2.24 ou mais novo) e libere só as portas
